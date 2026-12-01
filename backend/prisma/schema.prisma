@@ -11,3 +11,398 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// ENUMS ------------------------------------------------------------
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum Locale {
+  es
+  en
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum ClassroomRole {
+  STUDENT
+  TEACHER
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+}
+
+enum ActivityStatus {
+  DRAFT
+  OPEN
+  PAUSED
+  FINISHED
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  EXPIRED
+}
+
+enum GradeItemKind {
+  ACTIVITY
+  EXTERNAL
+}
+
+enum GradeSource {
+  AUTO
+  MANUAL
+  IMPORT
+}
+
+enum ItemCategory {
+  AVATAR
+  ACCESSORY
+  TEACHER_SPRITE
+  BOOSTER
+}
+
+enum CoinReason {
+  PARTICIPATION
+  PERFORMANCE
+  PURCHASE
+  ADMIN_ADJUSTMENT
+}
+
+enum AuditOutcome {
+  SUCCESS
+  DENIED
+  ERROR
+}
+
+// MODELS -----------------------------------------------------------
+
+model Institution {
+  id   String @id @default(uuid()) @db.Uuid
+  code String @unique
+  name String
+
+  users      User[]
+  classrooms Classroom[]
+}
+
+model UserRole {
+  userId String @db.Uuid
+  role   Role
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([userId, role])
+}
+
+model User {
+  id                     String     @id @default(uuid()) @db.Uuid
+  username               String     @unique
+  status                 UserStatus @default(ACTIVE)
+  coins                  Int        @default(0)
+  emailEnc               Bytes
+  emailHash              Bytes      @unique
+  createdAt              DateTime   @default(now())
+  locale                 Locale     @default(es)
+  institutionId          String     @db.Uuid
+  academicIdentifierEnc  Bytes?
+  academicIdentifierHash Bytes?
+  wrappedEncryptionKey   Bytes
+
+  institution       Institution       @relation(fields: [institutionId], references: [id])
+  roles             UserRole[]
+  memberships       ClassroomMember[]
+  classroomsCreated Classroom[]
+  quizzesOwned      Quiz[]
+  activitiesCreated Activity[]
+  attempts          Attempt[]
+  gradesReceived    Grade[]           @relation("GradeStudent")
+  gradesGiven       Grade[]           @relation("GradeGrader")
+  gradeChanges      GradeHistory[]
+  inventory         Inventory[]
+  coinTransactions  CoinTransaction[]
+  auditEvents       AuditLog[]
+
+  @@unique([institutionId, academicIdentifierHash])
+}
+
+model Classroom {
+  id            String    @id @default(uuid()) @db.Uuid
+  institutionId String    @db.Uuid
+  createdById   String    @db.Uuid
+  academicYear  String
+  joinCode      String    @unique
+  name          String
+  archivedAt    DateTime?
+
+  institution     Institution       @relation(fields: [institutionId], references: [id])
+  createdBy       User              @relation(fields: [createdById], references: [id])
+  members         ClassroomMember[]
+  activities      Activity[]
+  gradeItems      GradeItem[]
+  gradeCategories GradeCategory[]
+}
+
+model ClassroomMember {
+  userId      String        @db.Uuid
+  classroomId String        @db.Uuid
+  role        ClassroomRole
+
+  user      User      @relation(fields: [userId], references: [id])
+  classroom Classroom @relation(fields: [classroomId], references: [id])
+
+  @@id([userId, classroomId])
+}
+
+model Quiz {
+  id        String    @id @default(uuid()) @db.Uuid
+  ownerId   String    @db.Uuid
+  createdAt DateTime  @default(now())
+  lockedAt  DateTime?
+
+  owner        User              @relation(fields: [ownerId], references: [id])
+  translations QuizTranslation[]
+  questions    Question[]
+  activities   Activity[]
+}
+
+model QuizTranslation {
+  quizId   String @db.Uuid
+  language Locale
+  title    String
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@id([quizId, language])
+}
+
+model Question {
+  id       String       @id @default(uuid()) @db.Uuid
+  quizId   String       @db.Uuid
+  position Int
+  type     QuestionType
+  points   Decimal      @default(1)
+
+  quiz         Quiz                  @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  translations QuestionTranslation[]
+  options      AnswerOption[]
+
+  @@unique([quizId, position])
+}
+
+model QuestionTranslation {
+  questionId String @db.Uuid
+  language   Locale
+  text       String
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, language])
+}
+
+model AnswerOption {
+  id         String  @id @default(uuid()) @db.Uuid
+  questionId String  @db.Uuid
+  position   Int
+  isCorrect  Boolean @default(false)
+
+  question       Question                  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  translations   AnswerOptionTranslation[]
+  attemptAnswers AttemptAnswer[]
+
+  @@unique([questionId, position])
+}
+
+model AnswerOptionTranslation {
+  answerOptionId String @db.Uuid
+  language       Locale
+  text           String
+
+  answerOption AnswerOption @relation(fields: [answerOptionId], references: [id], onDelete: Cascade)
+
+  @@id([answerOptionId, language])
+}
+
+model Activity {
+  id                  String         @id @default(uuid()) @db.Uuid
+  quizId              String         @db.Uuid
+  classroomId         String?        @db.Uuid
+  createdById         String         @db.Uuid
+  status              ActivityStatus @default(DRAFT)
+  timeLimitSeconds    Int?
+  maxAttempts         Int?
+  participationCoins  Int            @default(0)
+  performanceCoinsMax Int            @default(0)
+
+  quiz      Quiz       @relation(fields: [quizId], references: [id])
+  classroom Classroom? @relation(fields: [classroomId], references: [id])
+  createdBy User       @relation(fields: [createdById], references: [id])
+  attempts  Attempt[]
+  gradeItem GradeItem?
+}
+
+model Attempt {
+  id            String        @id @default(uuid()) @db.Uuid
+  activityId    String        @db.Uuid
+  studentId     String        @db.Uuid
+  attemptNumber Int
+  status        AttemptStatus @default(IN_PROGRESS)
+  startedAt     DateTime      @default(now())
+  deadlineAt    DateTime?
+  submittedAt   DateTime?
+  score         Decimal?
+  language      Locale
+
+  activity         Activity          @relation(fields: [activityId], references: [id])
+  student          User              @relation(fields: [studentId], references: [id])
+  answers          AttemptAnswer[]
+  grade            Grade?
+  coinTransactions CoinTransaction[]
+
+  @@unique([activityId, studentId, attemptNumber])
+}
+
+model AttemptAnswer {
+  attemptId      String   @db.Uuid
+  answerOptionId String   @db.Uuid
+  answeredAt     DateTime @default(now())
+
+  attempt      Attempt      @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  answerOption AnswerOption @relation(fields: [answerOptionId], references: [id])
+
+  @@id([attemptId, answerOptionId])
+}
+
+model GradeCategory {
+  id            String  @id @default(uuid()) @db.Uuid
+  classroomId   String  @db.Uuid
+  name          String
+  weight        Decimal
+  missingAsZero Boolean @default(true)
+
+  classroom Classroom   @relation(fields: [classroomId], references: [id])
+  items     GradeItem[]
+
+  @@unique([classroomId, name])
+}
+
+model GradeItem {
+  id                String        @id @default(uuid()) @db.Uuid
+  classroomId       String        @db.Uuid
+  header            String
+  name              String
+  kind              GradeItemKind
+  activityId        String?       @unique @db.Uuid
+  categoryId        String        @db.Uuid
+  maxGrade          Decimal       @default(10)
+  weight            Decimal       @default(1)
+  position          Int
+  visibleToStudents Boolean       @default(false)
+  excluded          Boolean       @default(false)
+
+  classroom Classroom     @relation(fields: [classroomId], references: [id])
+  activity  Activity?     @relation(fields: [activityId], references: [id])
+  category  GradeCategory @relation(fields: [categoryId], references: [id])
+  grades    Grade[]
+
+  @@unique([classroomId, header])
+}
+
+model Grade {
+  id          String      @id @default(uuid()) @db.Uuid
+  gradeItemId String      @db.Uuid
+  studentId   String      @db.Uuid
+  value       Decimal?
+  source      GradeSource
+  attemptId   String?     @unique @db.Uuid
+  gradedById  String?     @db.Uuid
+  gradedAt    DateTime    @default(now())
+
+  gradeItem GradeItem      @relation(fields: [gradeItemId], references: [id])
+  student   User           @relation("GradeStudent", fields: [studentId], references: [id])
+  attempt   Attempt?       @relation(fields: [attemptId], references: [id])
+  gradedBy  User?          @relation("GradeGrader", fields: [gradedById], references: [id])
+  history   GradeHistory[]
+
+  @@unique([gradeItemId, studentId])
+}
+
+model GradeHistory {
+  id          String      @id @default(uuid()) @db.Uuid
+  gradeId     String      @db.Uuid
+  oldValue    Decimal?
+  newValue    Decimal?
+  source      GradeSource
+  changedById String?     @db.Uuid
+  reason      String?
+  changedAt   DateTime    @default(now())
+
+  grade     Grade @relation(fields: [gradeId], references: [id])
+  changedBy User? @relation(fields: [changedById], references: [id])
+}
+
+model ShopItem {
+  id        String       @id @default(uuid()) @db.Uuid
+  codename  String       @unique
+  category  ItemCategory
+  slot      String?
+  assetPath String
+  price     Int?
+  isDefault Boolean      @default(false)
+  isActive  Boolean      @default(true)
+
+  owners           Inventory[]
+  coinTransactions CoinTransaction[]
+}
+
+model Inventory {
+  userId     String   @db.Uuid
+  shopItemId String   @db.Uuid
+  quantity   Int      @default(1)
+  isEquipped Boolean  @default(false)
+  acquiredAt DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id])
+  shopItem ShopItem @relation(fields: [shopItemId], references: [id])
+
+  @@id([userId, shopItemId])
+}
+
+model CoinTransaction {
+  id             String     @id @default(uuid()) @db.Uuid
+  userId         String     @db.Uuid
+  amount         Int
+  balanceAfter   Int
+  attemptId      String?    @db.Uuid
+  shopItemId     String?    @db.Uuid
+  idempotencyKey String     @unique
+  reason         CoinReason
+  createdAt      DateTime   @default(now())
+
+  user     User      @relation(fields: [userId], references: [id])
+  attempt  Attempt?  @relation(fields: [attemptId], references: [id])
+  shopItem ShopItem? @relation(fields: [shopItemId], references: [id])
+}
+
+model AuditLog {
+  id         String       @id @default(uuid()) @db.Uuid
+  actorId    String?      @db.Uuid
+  action     String
+  targetType String?
+  targetId   String?      @db.Uuid
+  outcome    AuditOutcome
+  createdAt  DateTime     @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+}
