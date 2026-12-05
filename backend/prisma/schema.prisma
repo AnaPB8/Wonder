@@ -120,21 +120,30 @@ model User {
   academicIdentifierHash Bytes?
   wrappedEncryptionKey   Bytes
 
-  institution       Institution       @relation(fields: [institutionId], references: [id])
-  roles             UserRole[]
-  memberships       ClassroomMember[]
-  classroomsCreated Classroom[]
-  quizzesOwned      Quiz[]
-  activitiesCreated Activity[]
-  attempts          Attempt[]
-  gradesReceived    Grade[]           @relation("GradeStudent")
-  gradesGiven       Grade[]           @relation("GradeGrader")
-  gradeChanges      GradeHistory[]
-  inventory         Inventory[]
-  coinTransactions  CoinTransaction[]
-  auditEvents       AuditLog[]
+  institution        Institution         @relation(fields: [institutionId], references: [id])
+  roles              UserRole[]
+  memberships        ClassroomMember[]
+  classroomsCreated  Classroom[]
+  quizzesOwned       Quiz[]
+  activitiesCreated  Activity[]
+  attempts           Attempt[]
+  gradesReceived     Grade[]             @relation("GradeStudent")
+  gradesGiven        Grade[]             @relation("GradeGrader")
+  gradeChanges       GradeHistory[]
+  inventory          Inventory[]
+  coinTransactions   CoinTransaction[]
+  auditEvents        AuditLog[]
+  passwordCredential PasswordCredential?
 
   @@unique([institutionId, academicIdentifierHash])
+}
+
+model PasswordCredential {
+  userId       String   @id @db.Uuid
+  passwordHash String
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Classroom {
