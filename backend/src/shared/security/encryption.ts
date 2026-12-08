@@ -10,14 +10,34 @@ const KEY_LENGTH = 32; // 256 bits
 const IV_LENGTH = 12;  // 96 bits
 const TAG_LENGTH = 16; // 128 bits
 
+// Encrypted data format configuration
+const FORMAT_VERSION = 1;
+const VERSION_LENGTH = 1;
+const HEADER_LENGTH = VERSION_LENGTH + IV_LENGTH + TAG_LENGTH;
+
+// Validates the encryption key length
+function validateKey(key: Buffer): void {
+    if (key.length !== KEY_LENGTH) {
+        throw new Error('Invalid encryption key length');
+    }
+}
+
 // Generates a cryptographically secure random key
 export function generateEncryptionKey(): Buffer {
     return randomBytes(KEY_LENGTH);
 }
 
 // Encrypts data and authenticates its associated context
-export function encrypt(data: Buffer, key: Buffer,
-    aad: Buffer): Buffer {
+export function encrypt(
+    data: Buffer,
+    key: Buffer,
+    aad: Buffer
+): Buffer {
+
+    validateKey(key);
+
+    // Identifies the encrypted data format
+    const version = Buffer.from([FORMAT_VERSION]);
 
     // Generates a new random IV for each encryption
     const iv = randomBytes(IV_LENGTH);
@@ -27,8 +47,8 @@ export function encrypt(data: Buffer, key: Buffer,
         authTagLength: TAG_LENGTH
     });
 
-    // Associates additional authenticated data
-    cipher.setAAD(aad);
+    // Authenticates both the format version and the context
+    cipher.setAAD(Buffer.concat([version, aad]));
 
     // Encrypts the original data
     const encrypted = Buffer.concat([
@@ -39,38 +59,51 @@ export function encrypt(data: Buffer, key: Buffer,
     // Obtains the authentication tag
     const authTag = cipher.getAuthTag();
 
-    // Combines the IV, authentication tag and encrypted data
-    return Buffer.concat([iv, authTag, encrypted]);
+    // Combines the version, IV, tag and encrypted data
+    return Buffer.concat([version, iv, authTag, encrypted]);
 }
 
 // Decrypts data and verifies its authenticity
-export function decrypt(data: Buffer, key: Buffer,
-    aad: Buffer): Buffer {
+export function decrypt(
+    data: Buffer,
+    key: Buffer,
+    aad: Buffer
+): Buffer {
+
+    validateKey(key);
 
     // Checks that the encrypted data has the required structure
-    if (data.length < IV_LENGTH + TAG_LENGTH) {
+    if (data.length < HEADER_LENGTH) {
         throw new Error('Invalid encrypted data');
     }
 
-    // Extracts the IV, authentication tag and encrypted data
-    const iv = data.subarray(0, IV_LENGTH);
+    // Checks the encrypted data format version
+    if (data.readUInt8(0) !== FORMAT_VERSION) {
+        throw new Error('Unsupported encryption format version');
+    }
+
+    // Extracts the version, IV, authentication tag and ciphertext
+    const version = data.subarray(0, VERSION_LENGTH);
+
+    const iv = data.subarray(
+        VERSION_LENGTH,
+        VERSION_LENGTH + IV_LENGTH
+    );
 
     const authTag = data.subarray(
-        IV_LENGTH,
-        IV_LENGTH + TAG_LENGTH
+        VERSION_LENGTH + IV_LENGTH,
+        HEADER_LENGTH
     );
 
-    const encrypted = data.subarray(
-        IV_LENGTH + TAG_LENGTH
-    );
+    const encrypted = data.subarray(HEADER_LENGTH);
 
     // Creates the decipher using the provided key and IV
     const decipher = createDecipheriv(ALGORITHM, key, iv, {
         authTagLength: TAG_LENGTH
     });
 
-    // Provides the original context and authentication tag
-    decipher.setAAD(aad);
+    // Provides the original context, version and authentication tag
+    decipher.setAAD(Buffer.concat([version, aad]));
     decipher.setAuthTag(authTag);
 
     // Returns the original data only if authentication succeeds
