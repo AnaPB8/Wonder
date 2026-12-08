@@ -41,4 +41,16 @@ describe('Password service', () => {
 
         expect(await verifyPassword('WrongPassword', hash)).toBe(false);
     });
+
+    it('should use the configured Argon2id parameters', async () => {
+        const hash = await hashPassword(password);
+
+        expect(hash).toContain('m=65536,t=3,p=1');
+    });
+
+    it('should reject a malformed password hash', async () => {
+        await expect(
+            verifyPassword(password, 'invalid-hash')
+        ).rejects.toThrow();
+    });
 });
