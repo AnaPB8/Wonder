@@ -1,4 +1,4 @@
-/* 
+/*
 Interfaces that define the operations required to be implemented by a
 key provider, independently of the underlying implementation.
 Also contains auxiliary functions to validate and decode cryptographic keys.
@@ -18,24 +18,18 @@ export interface WrappedKey {
 export interface EncryptionKeyProvider {
 
     // Wraps a DEK using the active KEK
-    wrapKey(
-        dataKey: Buffer,
-        aad: Buffer
-    ): Promise<WrappedKey>;
+    wrapKey(dataKey: Buffer, aad: Buffer): Promise<WrappedKey>;
 
     // Unwraps a DEK using the corresponding KEK
-    unwrapKey(
-        wrappedKey: WrappedKey,
-        aad: Buffer
-    ): Promise<Buffer>;
+    unwrapKey(wrappedKey: WrappedKey, aad: Buffer): Promise<Buffer>;
 }
 
 // Defines the operations required to generate blind indexes
 // that need to be implemented by any HMAC provider
 export interface BlindIndexKeyProvider {
 
-    // Calculates an HMAC using the specified key
-    calculateHmac(keyId: string, data: Buffer): Promise<Buffer>;
+    // Calculates an HMAC using the specified key or the active key
+    calculateHmac(keyId: string | undefined, data: Buffer): Promise<Buffer>;
 }
 
 // Validates the length of a cryptographic key

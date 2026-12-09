@@ -1,8 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import {
-    hashPassword,
-    verifyPassword
-} from '../../../../modules/auth/services/password.service.js';
+import {describe, it, expect} from 'vitest';
+
+import {hashPassword, verifyPassword} from '../../../../modules/auth/services/password.service.js';
 
 // Unit tests for password hashing and verification
 describe('Password service', () => {
@@ -55,19 +53,15 @@ describe('Password service', () => {
     });
 
     it('should throw when the stored hash is malformed', async () => {
-        await expect(
-            verifyPassword(password, 'invalid-hash')
-        ).rejects.toThrow();
+        await expect(verifyPassword(password, 'invalid-hash')).rejects.toThrow();
     });
 
     it('should distinguish uppercase and lowercase characters', async () => {
         const hash = await hashPassword(password);
 
-        expect(
-            await verifyPassword('examplePassword123!', hash)
-        ).toBe(false);
+        expect(await verifyPassword('examplePassword123!', hash)).toBe(false);
     });
-    
+
     // Checks equivalent Unicode representations of a password
     it('should verify canonically equivalent Unicode passwords', async () => {
         const composedPassword = 'Caf\u00E9Password123!';
@@ -75,9 +69,7 @@ describe('Password service', () => {
 
         const hash = await hashPassword(composedPassword);
 
-        expect(
-            await verifyPassword(decomposedPassword, hash)
-        ).toBe(true);
+        expect(await verifyPassword(decomposedPassword, hash)).toBe(true);
     });
 
     it('should generate a different salt for each hash', async () => {

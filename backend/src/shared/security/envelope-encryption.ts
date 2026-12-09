@@ -4,16 +4,12 @@ Generates user-specific DEKs, delegates their wrapping and unwrapping
 to the key provider, and encrypts and decrypts personal data.
 */
 import {generateEncryptionKey, encrypt, decrypt} from './encryption.js';
-
-import {validateKey, type WrappedKey, type EncryptionKeyProvider
-    } from './key-management.js';
+import {validateKey, type WrappedKey, type EncryptionKeyProvider} from './key-management.js';
 
 // Coordinates envelope encryption operations
 export class EnvelopeEncryption {
 
-    constructor(
-        private readonly keyProvider: EncryptionKeyProvider
-    ) {}
+    constructor(private readonly keyProvider: EncryptionKeyProvider) {}
 
     // Generates and wraps a new data encryption key for a user
     // To be used when registering a new user
@@ -42,11 +38,11 @@ export class EnvelopeEncryption {
         const fieldContext = this.createFieldContext(userId, field);
 
         // Retrieves the DEK by unwrapping it with the KEK
-        const dataKey = await this.keyProvider.unwrapKey(wrappedKey,
-            keyContext);
+        const dataKey = await this.keyProvider.unwrapKey(wrappedKey, keyContext);
 
         try {
             validateKey(dataKey);
+
             // Encrypts the data
             return encrypt(data, dataKey, fieldContext);
         } finally {
@@ -63,11 +59,11 @@ export class EnvelopeEncryption {
         const fieldContext = this.createFieldContext(userId, field);
 
         // Retrieves the DEK by unwrapping it with the KEK
-        const dataKey = await this.keyProvider.unwrapKey(wrappedKey,
-            keyContext);
+        const dataKey = await this.keyProvider.unwrapKey(wrappedKey, keyContext);
 
         try {
             validateKey(dataKey);
+
             // Decrypts the data
             return decrypt(encryptedData, dataKey, fieldContext);
         } finally {
@@ -81,10 +77,7 @@ export class EnvelopeEncryption {
 
         this.validateContextValue(userId);
 
-        return Buffer.from(
-            JSON.stringify(['wonder:user-key:v1', userId]),
-            'utf8'
-        );
+        return Buffer.from(JSON.stringify(['wonder:user-key:v1', userId]), 'utf8');
     }
 
     // Creates the authenticated context for a user's field
@@ -98,10 +91,7 @@ export class EnvelopeEncryption {
             throw new Error('Unsupported encrypted field');
         }
 
-        return Buffer.from(
-            JSON.stringify(['wonder:user-field:v1', userId, field]),
-            'utf8'
-        );
+        return Buffer.from(JSON.stringify(['wonder:user-field:v1', userId, field]), 'utf8');
     }
 
     // Rejects empty or whitespace-only context identifiers

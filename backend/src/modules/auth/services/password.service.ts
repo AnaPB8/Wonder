@@ -17,19 +17,10 @@ function normalizePassword(password: string): string {
 // Generates a password hash using a random salt
 // and the previous configuration
 export async function hashPassword(password: string): Promise<string> {
-    return argon2.hash(
-        normalizePassword(password),
-        PASSWORD_HASH_OPTIONS
-    );
+    return argon2.hash(normalizePassword(password), PASSWORD_HASH_OPTIONS);
 }
 
 // Checks whether a password matches its stored hash
-export async function verifyPassword(
-    password: string,
-    passwordHash: string
-): Promise<boolean> {
-    return argon2.verify(
-        passwordHash,
-        normalizePassword(password)
-    );
+export async function verifyPassword(password: string, passwordHash: string): Promise<boolean> {
+    return argon2.verify(passwordHash, normalizePassword(password));
 }

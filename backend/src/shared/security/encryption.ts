@@ -3,11 +3,7 @@ Provides basic authenticated encryption and decryption operations
 using AES-256-GCM
 */
 
-import {
-    createCipheriv,
-    createDecipheriv,
-    randomBytes
-} from 'node:crypto';
+import {createCipheriv, createDecipheriv, randomBytes} from 'node:crypto';
 
 import {validateKey} from './key-management.js';
 
@@ -28,11 +24,7 @@ export function generateEncryptionKey(): Buffer {
 }
 
 // Encrypts data and authenticates its associated context
-export function encrypt(
-    data: Buffer,
-    key: Buffer,
-    aad: Buffer
-): Buffer {
+export function encrypt(data: Buffer, key: Buffer, aad: Buffer): Buffer {
 
     validateKey(key);
 
@@ -43,18 +35,13 @@ export function encrypt(
     const iv = randomBytes(IV_LENGTH);
 
     // Creates the cipher using the provided key and IV
-    const cipher = createCipheriv(ALGORITHM, key, iv, {
-        authTagLength: TAG_LENGTH
-    });
+    const cipher = createCipheriv(ALGORITHM, key, iv, {authTagLength: TAG_LENGTH});
 
     // Authenticates both the format version and the context
     cipher.setAAD(Buffer.concat([version, aad]));
 
     // Encrypts the original data
-    const encrypted = Buffer.concat([
-        cipher.update(data),
-        cipher.final()
-    ]);
+    const encrypted = Buffer.concat([cipher.update(data), cipher.final()]);
 
     // Obtains the authentication tag
     const authTag = cipher.getAuthTag();
@@ -64,11 +51,7 @@ export function encrypt(
 }
 
 // Decrypts data and verifies its authenticity
-export function decrypt(
-    data: Buffer,
-    key: Buffer,
-    aad: Buffer
-): Buffer {
+export function decrypt(data: Buffer, key: Buffer, aad: Buffer): Buffer {
 
     validateKey(key);
 
@@ -84,31 +67,17 @@ export function decrypt(
 
     // Extracts the version, IV, authentication tag and ciphertext
     const version = data.subarray(0, VERSION_LENGTH);
-
-    const iv = data.subarray(
-        VERSION_LENGTH,
-        VERSION_LENGTH + IV_LENGTH
-    );
-
-    const authTag = data.subarray(
-        VERSION_LENGTH + IV_LENGTH,
-        HEADER_LENGTH
-    );
-
+    const iv = data.subarray(VERSION_LENGTH, VERSION_LENGTH + IV_LENGTH);
+    const authTag = data.subarray(VERSION_LENGTH + IV_LENGTH, HEADER_LENGTH);
     const encrypted = data.subarray(HEADER_LENGTH);
 
     // Creates the decipher using the provided key and IV
-    const decipher = createDecipheriv(ALGORITHM, key, iv, {
-        authTagLength: TAG_LENGTH
-    });
+    const decipher = createDecipheriv(ALGORITHM, key, iv, {authTagLength: TAG_LENGTH});
 
     // Provides the original context, version and authentication tag
     decipher.setAAD(Buffer.concat([version, aad]));
     decipher.setAuthTag(authTag);
 
     // Returns the original data only if authentication succeeds
-    return Buffer.concat([
-        decipher.update(encrypted),
-        decipher.final()
-    ]);
+    return Buffer.concat([decipher.update(encrypted), decipher.final()]);
 }

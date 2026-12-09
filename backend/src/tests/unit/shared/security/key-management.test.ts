@@ -1,88 +1,67 @@
 import {describe, it, expect} from 'vitest';
 
-import {
-    validateKey, decodeKey
-} from '../../../../shared/security/key-management.js';
-
-import {
-    generateEncryptionKey
-} from '../../../../shared/security/encryption.js';
+import {validateKey, decodeKey} from '../../../../shared/security/key-management.js';
+import {generateEncryptionKey} from '../../../../shared/security/encryption.js';
 
 // Unit tests for cryptographic key validation and decoding
 describe('Key management', () => {
 
-    it('should accept a 256-bit cryptographic key', () => {
-        const key = generateEncryptionKey();
+    describe('Key validation', () => {
 
-        expect(() => validateKey(key)).not.toThrow();
+        it('should accept a 256-bit cryptographic key', () => {
+            const key = generateEncryptionKey();
+
+            expect(() => validateKey(key)).not.toThrow();
+        });
+
+        it.each([0, 16, 31, 33, 64])('should reject a cryptographic key of %i bytes',
+            (length) => {const key = Buffer.alloc(length);
+
+            expect(() => validateKey(key))
+                .toThrow('Invalid cryptographic key length');
+        });
     });
 
-    it('should reject a key shorter than 256 bits', () => {
-        const key = Buffer.alloc(16);
+    describe('Base64 key decoding', () => {
 
-        expect(() => validateKey(key))
-            .toThrow('Invalid cryptographic key length');
-    });
+        it('should decode a valid Base64 key', () => {
+            const originalKey = generateEncryptionKey();
+            const encodedKey = originalKey.toString('base64');
 
-    it('should reject a key longer than 256 bits', () => {
-        const key = Buffer.alloc(64);
+            const decodedKey = decodeKey(encodedKey);
 
-        expect(() => validateKey(key))
-            .toThrow('Invalid cryptographic key length');
-    });
+            expect(decodedKey.length).toBe(32);
+            expect(decodedKey.equals(originalKey)).toBe(true);
+        });
 
-    it('should reject an empty key', () => {
-        const key = Buffer.alloc(0);
+        it('should reject a Base64 key with an invalid decoded length', () => {
+            const encodedKey = Buffer.alloc(16).toString('base64');
 
-        expect(() => validateKey(key))
-            .toThrow('Invalid cryptographic key length');
-    });
+            expect(() => decodeKey(encodedKey))
+                .toThrow('Invalid cryptographic key length');
+        });
 
-    it('should decode a valid Base64 key', () => {
-        const originalKey = generateEncryptionKey();
-        const encodedKey = originalKey.toString('base64');
+        it.each([
+            {
+                description: 'without the required padding',
+                transform: (key: string) => key.replace(/=+$/, '')
+            },
+            {
+                description: 'containing whitespace',
+                transform: (key: string) => ' ' + key
+            },
+            {
+                description: 'containing invalid characters',
+                transform: (key: string) => key + '!'
+            }
+        ])('should reject a Base64 key $description', ({transform}) => {
+            const key = generateEncryptionKey();
+            const encodedKey = key.toString('base64');
 
-        const decodedKey = decodeKey(encodedKey);
+            const invalidKey = transform(encodedKey);
 
-        expect(decodedKey.length).toBe(32);
-        expect(decodedKey.equals(originalKey)).toBe(true);
-    });
-
-    it('should reject a Base64 key with an invalid decoded length', () => {
-        const encodedKey = Buffer.alloc(16).toString('base64');
-
-        expect(() => decodeKey(encodedKey))
-            .toThrow('Invalid cryptographic key length');
-    });
-
-    it('should reject a Base64 key without the required padding', () => {
-        const key = generateEncryptionKey();
-        const encodedKey = key.toString('base64');
-
-        // Regexp to remove the = characters at the end of the Base64 string
-        const invalidKey = encodedKey.replace(/=+$/, '');
-
-        expect(() => decodeKey(invalidKey))
-            .toThrow('Invalid Base64 key encoding');
-    });
-
-    it('should reject a Base64 key containing whitespace', () => {
-        const key = generateEncryptionKey();
-        const encodedKey = key.toString('base64');
-
-        const invalidKey = ' ' + encodedKey;
-
-        expect(() => decodeKey(invalidKey))
-            .toThrow('Invalid Base64 key encoding');
-    });
-
-    it('should reject a Base64 key containing invalid characters', () => {
-        const key = generateEncryptionKey();
-        const encodedKey = key.toString('base64');
-
-        const invalidKey = encodedKey + '!';
-
-        expect(() => decodeKey(invalidKey))
-            .toThrow('Invalid Base64 key encoding');
+            expect(() => decodeKey(invalidKey))
+                .toThrow('Invalid Base64 key encoding');
+        });
     });
 });
