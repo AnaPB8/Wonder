@@ -235,7 +235,7 @@ describe('Encryption service', () => {
         const invalidKey = Buffer.alloc(16);
 
         expect(() => encrypt(data, invalidKey, aad))
-            .toThrow('Invalid encryption key length');
+            .toThrow('Invalid cryptographic key length');
     });
 
     it('should reject decryption with an invalid key length', () => {
@@ -245,7 +245,7 @@ describe('Encryption service', () => {
         const invalidKey = Buffer.alloc(16);
 
         expect(() => decrypt(encrypted, invalidKey, aad))
-            .toThrow('Invalid encryption key length');
+            .toThrow('Invalid cryptographic key length');
     });
 
     // Checks that empty data can be encrypted and recovered

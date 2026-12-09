@@ -19,6 +19,7 @@ export class BlindIndex {
         // Normalizes the email address according to Wonder's identity policy
         const normalizedEmail = email
             .trim()
+            .normalize('NFC')
             .toLowerCase()
             .normalize('NFC');
 
@@ -39,9 +40,11 @@ export class BlindIndex {
     async generateAcademicIdentifierIndex(academicIdentifier: string,
         institutionId: string, keyId: string): Promise<Buffer> {
         
-        // Normalizes the academic identifier to a canonical form
+        // Normalizes the academic identifier according to Wonder's identity policy
         const normalizedIdentifier = academicIdentifier
             .trim()
+            .normalize('NFC')
+            .toUpperCase()
             .normalize('NFC');
 
         this.validateValue(normalizedIdentifier);

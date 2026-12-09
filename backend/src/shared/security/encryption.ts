@@ -9,6 +9,8 @@ import {
     randomBytes
 } from 'node:crypto';
 
+import {validateKey} from './key-management.js';
+
 // AES-256-GCM encryption configuration
 const ALGORITHM = 'aes-256-gcm';
 const KEY_LENGTH = 32; // 256 bits
@@ -19,13 +21,6 @@ const TAG_LENGTH = 16; // 128 bits
 const FORMAT_VERSION = 1;
 const VERSION_LENGTH = 1;
 const HEADER_LENGTH = VERSION_LENGTH + IV_LENGTH + TAG_LENGTH;
-
-// Validates the encryption key length
-function validateKey(key: Buffer): void {
-    if (key.length !== KEY_LENGTH) {
-        throw new Error('Invalid encryption key length');
-    }
-}
 
 // Generates a cryptographically secure random key
 export function generateEncryptionKey(): Buffer {

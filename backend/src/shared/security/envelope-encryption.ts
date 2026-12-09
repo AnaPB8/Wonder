@@ -29,13 +29,13 @@ export class EnvelopeEncryption {
             // Wraps the DEK using the active KEK
             return await this.keyProvider.wrapKey(dataKey, aad);
         } finally {
-            // Clears the plaintext key from the buffer
+            // Best-effort clearing of the plaintext key
             dataKey.fill(0);
         }
     }
 
     // Encrypts a user field using the corresponding DEK
-    async encryptField(userId: string, field: string, data: Buffer,
+    async encryptField(userId: string, field: EncryptedField, data: Buffer,
         wrappedKey: WrappedKey): Promise<Buffer> {
 
         const keyContext = this.createKeyContext(userId);
@@ -50,12 +50,13 @@ export class EnvelopeEncryption {
             // Encrypts the data
             return encrypt(data, dataKey, fieldContext);
         } finally {
+            // Best-effort clearing of the plaintext key
             dataKey.fill(0);
         }
     }
 
     // Decrypts a user field using the corresponding DEK
-    async decryptField(userId: string, field: string, encryptedData: Buffer,
+    async decryptField(userId: string, field: EncryptedField, encryptedData: Buffer,
         wrappedKey: WrappedKey): Promise<Buffer> {
 
         const keyContext = this.createKeyContext(userId);
@@ -70,6 +71,7 @@ export class EnvelopeEncryption {
             // Decrypts the data
             return decrypt(encryptedData, dataKey, fieldContext);
         } finally {
+            // Best-effort clearing of the plaintext key
             dataKey.fill(0);
         }
     }
@@ -86,10 +88,15 @@ export class EnvelopeEncryption {
     }
 
     // Creates the authenticated context for a user's field
-    private createFieldContext(userId: string, field: string): Buffer {
+    private createFieldContext(userId: string, field: EncryptedField): Buffer {
 
         this.validateContextValue(userId);
         this.validateContextValue(field);
+
+        // Rejects unsupported encrypted fields
+        if (field !== 'email' && field !== 'academicIdentifier') {
+            throw new Error('Unsupported encrypted field');
+        }
 
         return Buffer.from(
             JSON.stringify(['wonder:user-field:v1', userId, field]),
@@ -104,3 +111,7 @@ export class EnvelopeEncryption {
         }
     }
 }
+
+// Supported encrypted user fields - TypeScript Union type for
+// compile-time validation of field names
+export type EncryptedField = 'email' | 'academicIdentifier';
