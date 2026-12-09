@@ -1,3 +1,8 @@
+/*
+Provides basic authenticated encryption and decryption operations
+using AES-256-GCM
+*/
+
 import {
     createCipheriv,
     createDecipheriv,

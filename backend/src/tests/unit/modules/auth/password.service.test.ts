@@ -67,6 +67,7 @@ describe('Password service', () => {
             await verifyPassword('examplePassword123!', hash)
         ).toBe(false);
     });
+    
     // Checks equivalent Unicode representations of a password
     it('should verify canonically equivalent Unicode passwords', async () => {
         const composedPassword = 'Caf\u00E9Password123!';
