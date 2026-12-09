@@ -17,10 +17,12 @@ export interface WrappedKey {
 // need to be implemented by a key provider
 export interface EncryptionKeyProvider {
 
-    // Wraps a DEK using the active KEK
+    // Wraps a DEK using the active KEK.
+    // Must not retain the plaintext DEK after the operation completes.
     wrapKey(dataKey: Buffer, aad: Buffer): Promise<WrappedKey>;
 
-    // Unwraps a DEK using the corresponding KEK
+    // Unwraps a DEK using the corresponding KEK.
+    // Must return a new buffer; the caller clears it after use.
     unwrapKey(wrappedKey: WrappedKey, aad: Buffer): Promise<Buffer>;
 }
 
