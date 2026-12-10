@@ -7,7 +7,7 @@ import {createHmac} from 'node:crypto';
 
 import {encrypt, decrypt} from '../encryption.js';
 import {
-    validateKey, type WrappedKey,
+    validateKey, type WrappedKey, type GeneratedBlindIndex,
     type EncryptionKeyProvider, type BlindIndexKeyProvider
 } from '../key-management.js';
 
@@ -83,7 +83,7 @@ export class LocalKeyProvider implements EncryptionKeyProvider, BlindIndexKeyPro
     }
 
     // Calculates an HMAC-SHA256 digest
-    async calculateHmac(keyId: string | undefined, data: Buffer): Promise<Buffer> {
+    async calculateHmac(keyId: string | undefined, data: Buffer): Promise<GeneratedBlindIndex> {
 
         // Uses the active HMAC key if no key identifier is provided
         // ?? -> if key is null or undefined then use activeHmacKeyId
@@ -92,7 +92,13 @@ export class LocalKeyProvider implements EncryptionKeyProvider, BlindIndexKeyPro
         const hmacKey = this.getKey(this.hmacKeys, selectedKeyId);
 
         // Prepares HMAC using SHA-256 and the key
-        return createHmac('sha256', hmacKey).update(data).digest();
+        const index = createHmac('sha256', hmacKey).update(data).digest();
+
+        // Returns the blind index and the identifier of the selected key
+        return {
+            keyId: selectedKeyId,
+            index
+        };
     }
 
     // Validates and copies the configured keys.

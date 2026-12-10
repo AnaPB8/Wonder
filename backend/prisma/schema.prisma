@@ -15,6 +15,7 @@ datasource db {
 // ENUMS ------------------------------------------------------------
 
 enum UserStatus {
+  PENDING_VERIFICATION
   ACTIVE
   SUSPENDED
   DEACTIVATED
@@ -109,16 +110,21 @@ model UserRole {
 model User {
   id                     String     @id @default(uuid()) @db.Uuid
   username               String     @unique
-  status                 UserStatus @default(ACTIVE)
+  status                 UserStatus @default(PENDING_VERIFICATION)
+  emailVerifiedAt       DateTime?
+  institutionVerifiedAt DateTime?
   coins                  Int        @default(0)
   emailEnc               Bytes
-  emailHash              Bytes      @unique
+  emailHash              Bytes
+  emailHashKeyId         String
   createdAt              DateTime   @default(now())
   locale                 Locale     @default(es)
   institutionId          String     @db.Uuid
   academicIdentifierEnc  Bytes?
   academicIdentifierHash Bytes?
+  academicIdentifierHashKeyId String?
   wrappedEncryptionKey   Bytes
+  encryptionKeyId        String
 
   institution        Institution         @relation(fields: [institutionId], references: [id])
   roles              UserRole[]
@@ -136,6 +142,7 @@ model User {
   passwordCredential PasswordCredential?
 
   @@unique([institutionId, academicIdentifierHash])
+  @@unique([institutionId, emailHash])
 }
 
 model PasswordCredential {

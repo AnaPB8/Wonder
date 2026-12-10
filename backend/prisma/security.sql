@@ -1,7 +1,8 @@
 -- =============================================================================
 -- WONDER: INTEGRITY AND SECURITY CONSTRAINTS AND RULES
 -- Cannot be expressed in schema.prisma.
--- Goes at the end of migration.sql of the "init" migration.
+-- Reference file for custom database constraints, indexes and triggers.
+-- Changes must be incorporated into their corresponding Prisma migrations.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -33,10 +34,42 @@ CREATE TRIGGER audit_log_append_only
 -- 2. CHECK CONSTRAINTS: rules about a single row
 -- -----------------------------------------------------------------------------
 
+
 -- Users
 ALTER TABLE "User"
   ADD CONSTRAINT user_coins_non_negative CHECK ("coins" >= 0),
-  ADD CONSTRAINT user_username_length    CHECK (char_length("username") BETWEEN 3 AND 30);
+  ADD CONSTRAINT user_username_length CHECK (char_length("username") BETWEEN 3 AND 30),
+  ADD CONSTRAINT user_encryption_key_id_not_empty CHECK (char_length(btrim("encryptionKeyId")) > 0),
+  ADD CONSTRAINT user_email_hash_key_id_not_empty CHECK (char_length(btrim("emailHashKeyId")) > 0),
+  ADD CONSTRAINT user_academic_identifier_hash_key_id_not_empty CHECK (
+    "academicIdentifierHashKeyId" IS NULL OR char_length(btrim("academicIdentifierHashKeyId")) > 0),
+  ADD CONSTRAINT user_email_hash_length CHECK (octet_length("emailHash") = 32),
+  ADD CONSTRAINT user_academic_identifier_hash_length CHECK (
+    "academicIdentifierHash" IS NULL OR octet_length("academicIdentifierHash") = 32),
+  ADD CONSTRAINT user_email_enc_length CHECK (octet_length("emailEnc") > 29),
+  ADD CONSTRAINT user_academic_identifier_enc_length CHECK (
+    "academicIdentifierEnc" IS NULL OR octet_length("academicIdentifierEnc") > 29),
+  ADD CONSTRAINT user_wrapped_encryption_key_not_empty CHECK (octet_length("wrappedEncryptionKey") > 0),
+  ADD CONSTRAINT user_academic_identifier_consistent CHECK (
+    (
+      "academicIdentifierEnc" IS NULL
+      AND "academicIdentifierHash" IS NULL
+      AND "academicIdentifierHashKeyId" IS NULL
+    )
+    OR
+    (
+      "academicIdentifierEnc" IS NOT NULL
+      AND "academicIdentifierHash" IS NOT NULL
+      AND "academicIdentifierHashKeyId" IS NOT NULL
+    )
+  ),
+  ADD CONSTRAINT user_active_verification_consistent CHECK (
+    "status" <> 'ACTIVE'
+    OR (
+      "emailVerifiedAt" IS NOT NULL
+      AND "institutionVerifiedAt" IS NOT NULL
+    )
+  );
 
 -- Classrooms
 ALTER TABLE "Classroom"
@@ -207,6 +240,20 @@ CREATE TRIGGER classroom_institution_immutable
   BEFORE UPDATE OF "institutionId" ON "Classroom"
   FOR EACH ROW EXECUTE FUNCTION wonder_forbid_institution_change();
 
+-- A user's identifier cannot be changed because it is part
+-- of the authenticated context used for cryptographic operations.
+CREATE OR REPLACE FUNCTION wonder_forbid_user_id_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW."id" IS DISTINCT FROM OLD."id" THEN
+    RAISE EXCEPTION 'The user identifier cannot be changed';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER user_id_immutable
+  BEFORE UPDATE ON "User"
+  FOR EACH ROW EXECUTE FUNCTION wonder_forbid_user_id_change();
 
 -- 4.3 Locked quizzes.
 --     a) A quiz is locked as soon as one of its activities leaves DRAFT.

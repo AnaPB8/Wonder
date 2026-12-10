@@ -16,6 +16,9 @@ describe('Security services', () => {
     const userId = 'user-001';
     const email = 'student@example.com';
 
+    const firstInstitutionId = 'institution-001';
+    const secondInstitutionId = 'institution-002';
+
     // Creates a valid cryptographic configuration
     beforeEach(() => {
         kek = generateEncryptionKey();
@@ -54,10 +57,26 @@ describe('Security services', () => {
         it('should generate blind indexes using the configured HMAC key', async () => {
             const {blindIndex} = createLocalSecurityServices(env);
 
-            const context = Buffer.from(JSON.stringify(['wonder:blind-index:email:v1', email]), 'utf8');
-            const expectedIndex = createHmac('sha256', hmacKey).update(context).digest();
+            const context = Buffer.from(JSON.stringify(['wonder:blind-index:email:v2',
+                firstInstitutionId, email]), 'utf8');
 
-            expect(await blindIndex.generateEmailIndex(email)).toEqual(expectedIndex);
+            const expectedIndex = createHmac('sha256', hmacKey).update(context).digest();
+            const result = await blindIndex.generateEmailIndex(email, firstInstitutionId);
+
+            expect(result.keyId).toBe('hmac-1');
+            expect(result.index.length).toBe(32);
+            expect(result.index).toEqual(expectedIndex);
+        });
+
+        it('should generate different email blind indexes for different institutions', async () => {
+            const {blindIndex} = createLocalSecurityServices(env);
+
+            const firstIndex = await blindIndex.generateEmailIndex(email, firstInstitutionId);
+            const secondIndex = await blindIndex.generateEmailIndex(email, secondInstitutionId);
+
+            expect(firstIndex.keyId).toBe('hmac-1');
+            expect(secondIndex.keyId).toBe('hmac-1');
+            expect(firstIndex.index.equals(secondIndex.index)).toBe(false);
         });
 
         it('should not modify the supplied environment variables', () => {

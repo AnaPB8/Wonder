@@ -39,7 +39,8 @@ describe('BlindIndex', () => {
 
             it('should generate the expected email blind index', async () => {
                 const context = Buffer.from(
-                    JSON.stringify(['wonder:blind-index:email:v1', email]),
+                    JSON.stringify(['wonder:blind-index:email:v2',
+                        firstInstitutionId, email]),
                     'utf8'
                 );
 
@@ -47,31 +48,47 @@ describe('BlindIndex', () => {
                     .update(context)
                     .digest();
 
-                const result = await blindIndex.generateEmailIndex(email, keyId);
+                const result = await blindIndex.generateEmailIndex(email, firstInstitutionId, keyId);
 
-                expect(result.length).toBe(32);
-                expect(result.equals(expected)).toBe(true);
+                expect(result.keyId).toBe(keyId);
+                expect(result.index.length).toBe(32);
+                expect(result.index.equals(expected)).toBe(true);
             });
 
             it('should use the active HMAC key by default', async () => {
-                const defaultIndex = await blindIndex.generateEmailIndex(email);
-                const explicitIndex = await blindIndex.generateEmailIndex(email, keyId);
+                const defaultIndex = await blindIndex.generateEmailIndex(email, firstInstitutionId);
+                const explicitIndex = await blindIndex.generateEmailIndex(email, firstInstitutionId, keyId);
 
-                expect(defaultIndex.equals(explicitIndex)).toBe(true);
+                expect(defaultIndex.keyId).toBe(keyId);
+                expect(defaultIndex.index.equals(explicitIndex.index)).toBe(true);
             });
 
-            it('should generate identical indexes for the same email', async () => {
-                const firstIndex = await blindIndex.generateEmailIndex(email, keyId);
-                const secondIndex = await blindIndex.generateEmailIndex(email, keyId);
+            it('should return the identifier of an explicitly selected HMAC key', async () => {
+                const result = await blindIndex.generateEmailIndex(email, firstInstitutionId, 'hmac-2');
 
-                expect(firstIndex.equals(secondIndex)).toBe(true);
+                expect(result.keyId).toBe('hmac-2');
+                expect(result.index.length).toBe(32);
+            });
+
+            it('should generate identical indexes for the same email and institution', async () => {
+                const firstIndex = await blindIndex.generateEmailIndex(email, firstInstitutionId, keyId);
+                const secondIndex = await blindIndex.generateEmailIndex(email, firstInstitutionId, keyId);
+
+                expect(firstIndex.index.equals(secondIndex.index)).toBe(true);
             });
 
             it('should generate different indexes for different emails', async () => {
-                const firstIndex = await blindIndex.generateEmailIndex(email, keyId);
-                const secondIndex = await blindIndex.generateEmailIndex('another@example.com', keyId);
+                const firstIndex = await blindIndex.generateEmailIndex(email, firstInstitutionId, keyId);
+                const secondIndex = await blindIndex.generateEmailIndex('another@example.com', firstInstitutionId, keyId);
 
-                expect(firstIndex.equals(secondIndex)).toBe(false);
+                expect(firstIndex.index.equals(secondIndex.index)).toBe(false);
+            });
+
+            it('should generate different indexes for the same email in different institutions', async () => {
+                const firstIndex = await blindIndex.generateEmailIndex(email, firstInstitutionId, keyId);
+                const secondIndex = await blindIndex.generateEmailIndex(email, secondInstitutionId, keyId);
+
+                expect(firstIndex.index.equals(secondIndex.index)).toBe(false);
             });
         });
 
@@ -94,10 +111,10 @@ describe('BlindIndex', () => {
                     second: 'cafe\u0301@example.com'
                 }
             ])('should normalize emails with $description', async ({first, second}) => {
-                const firstIndex = await blindIndex.generateEmailIndex(first, keyId);
-                const secondIndex = await blindIndex.generateEmailIndex(second, keyId);
+                const firstIndex = await blindIndex.generateEmailIndex(first, firstInstitutionId, keyId);
+                const secondIndex = await blindIndex.generateEmailIndex(second, firstInstitutionId, keyId);
 
-                expect(firstIndex.equals(secondIndex)).toBe(true);
+                expect(firstIndex.index.equals(secondIndex.index)).toBe(true);
             });
         });
     });
@@ -121,8 +138,9 @@ describe('BlindIndex', () => {
                     academicIdentifier, firstInstitutionId, keyId
                 );
 
-                expect(result.length).toBe(32);
-                expect(result.equals(expected)).toBe(true);
+                expect(result.keyId).toBe(keyId);
+                expect(result.index.length).toBe(32);
+                expect(result.index.equals(expected)).toBe(true);
             });
 
             it('should use the active HMAC key by default', async () => {
@@ -134,7 +152,17 @@ describe('BlindIndex', () => {
                     academicIdentifier, firstInstitutionId, keyId
                 );
 
-                expect(defaultIndex.equals(explicitIndex)).toBe(true);
+                expect(defaultIndex.keyId).toBe(keyId);
+                expect(defaultIndex.index.equals(explicitIndex.index)).toBe(true);
+            });
+
+            it('should return the identifier of an explicitly selected HMAC key', async () => {
+                const result = await blindIndex.generateAcademicIdentifierIndex(
+                    academicIdentifier, firstInstitutionId, 'hmac-2'
+                );
+
+                expect(result.keyId).toBe('hmac-2');
+                expect(result.index.length).toBe(32);
             });
 
             it('should generate identical indexes for the same academic identifier and institution', async () => {
@@ -146,7 +174,7 @@ describe('BlindIndex', () => {
                     academicIdentifier, firstInstitutionId, keyId
                 );
 
-                expect(firstIndex.equals(secondIndex)).toBe(true);
+                expect(firstIndex.index.equals(secondIndex.index)).toBe(true);
             });
 
             it('should generate different indexes for different academic identifiers', async () => {
@@ -158,7 +186,7 @@ describe('BlindIndex', () => {
                     'UO654321', firstInstitutionId, keyId
                 );
 
-                expect(firstIndex.equals(secondIndex)).toBe(false);
+                expect(firstIndex.index.equals(secondIndex.index)).toBe(false);
             });
 
             it('should generate different indexes for the same academic identifier in different institutions', async () => {
@@ -170,7 +198,7 @@ describe('BlindIndex', () => {
                     academicIdentifier, secondInstitutionId, keyId
                 );
 
-                expect(firstIndex.equals(secondIndex)).toBe(false);
+                expect(firstIndex.index.equals(secondIndex.index)).toBe(false);
             });
         });
 
@@ -201,7 +229,7 @@ describe('BlindIndex', () => {
                     second, firstInstitutionId, keyId
                 );
 
-                expect(firstIndex.equals(secondIndex)).toBe(true);
+                expect(firstIndex.index.equals(secondIndex.index)).toBe(true);
             });
         });
     });
@@ -209,20 +237,39 @@ describe('BlindIndex', () => {
     describe('Domain and key separation', () => {
 
         it('should generate different indexes for different data domains', async () => {
-            const emailIndex = await blindIndex.generateEmailIndex(email, keyId);
+            // Uses a value unaffected by uppercase and lowercase normalization
+            const value = '123456';
+
+            const emailIndex = await blindIndex.generateEmailIndex(value, firstInstitutionId, keyId);
 
             const academicIndex = await blindIndex.generateAcademicIdentifierIndex(
-                email, firstInstitutionId, keyId
+                value, firstInstitutionId, keyId
             );
 
-            expect(emailIndex.equals(academicIndex)).toBe(false);
+            expect(emailIndex.index.equals(academicIndex.index)).toBe(false);
         });
 
         it('should generate different indexes for the same email using different HMAC keys', async () => {
-            const firstIndex = await blindIndex.generateEmailIndex(email, keyId);
-            const secondIndex = await blindIndex.generateEmailIndex(email, 'hmac-2');
+            const firstIndex = await blindIndex.generateEmailIndex(email, firstInstitutionId, keyId);
+            const secondIndex = await blindIndex.generateEmailIndex(email, firstInstitutionId, 'hmac-2');
 
-            expect(firstIndex.equals(secondIndex)).toBe(false);
+            expect(firstIndex.keyId).toBe(keyId);
+            expect(secondIndex.keyId).toBe('hmac-2');
+            expect(firstIndex.index.equals(secondIndex.index)).toBe(false);
+        });
+
+        it('should generate different indexes for the same academic identifier using different HMAC keys', async () => {
+            const firstIndex = await blindIndex.generateAcademicIdentifierIndex(
+                academicIdentifier, firstInstitutionId, keyId
+            );
+
+            const secondIndex = await blindIndex.generateAcademicIdentifierIndex(
+                academicIdentifier, firstInstitutionId, 'hmac-2'
+            );
+
+            expect(firstIndex.keyId).toBe(keyId);
+            expect(secondIndex.keyId).toBe('hmac-2');
+            expect(firstIndex.index.equals(secondIndex.index)).toBe(false);
         });
     });
 
@@ -235,13 +282,19 @@ describe('BlindIndex', () => {
 
         it.each(invalidValues)('should reject an $description email', async ({value}) => {
             await expect(
-                blindIndex.generateEmailIndex(value, keyId)
+                blindIndex.generateEmailIndex(value, firstInstitutionId, keyId)
             ).rejects.toThrow('Invalid blind index value');
         });
 
         it.each(invalidValues)('should reject an $description academic identifier', async ({value}) => {
             await expect(
                 blindIndex.generateAcademicIdentifierIndex(value, firstInstitutionId, keyId)
+            ).rejects.toThrow('Invalid blind index value');
+        });
+
+        it.each(invalidValues)('should reject an $description institution identifier for an email', async ({value}) => {
+            await expect(
+                blindIndex.generateEmailIndex(email, value, keyId)
             ).rejects.toThrow('Invalid blind index value');
         });
 
@@ -253,7 +306,7 @@ describe('BlindIndex', () => {
 
         it('should reject an unknown HMAC key identifier', async () => {
             await expect(
-                blindIndex.generateEmailIndex(email, 'unknown-key')
+                blindIndex.generateEmailIndex(email, firstInstitutionId, 'unknown-key')
             ).rejects.toThrow('Cryptographic key not found');
         });
     });

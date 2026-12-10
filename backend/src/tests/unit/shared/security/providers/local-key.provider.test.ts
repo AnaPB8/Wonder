@@ -224,8 +224,9 @@ describe('LocalKeyProvider', () => {
             const expected = createHmac('sha256', hmacKey).update(data).digest();
             const result = await provider.calculateHmac('hmac-1', data);
 
-            expect(result.length).toBe(32);
-            expect(result.equals(expected)).toBe(true);
+            expect(result.keyId).toBe('hmac-1');
+            expect(result.index.length).toBe(32);
+            expect(result.index.equals(expected)).toBe(true);
         });
 
         it.each([
@@ -250,7 +251,8 @@ describe('LocalKeyProvider', () => {
             const actualHmac = await multiKeyProvider.calculateHmac(requestedKeyId, data);
             const expectedHmac = createHmac('sha256', expectedKey).update(data).digest();
 
-            expect(actualHmac.equals(expectedHmac)).toBe(true);
+            expect(actualHmac.keyId).toBe(expectedKeyId);
+            expect(actualHmac.index.equals(expectedHmac)).toBe(true);
         });
 
         it('should reject an unknown HMAC key identifier', async () => {
@@ -266,7 +268,9 @@ describe('LocalKeyProvider', () => {
             const firstHmac = await multiKeyProvider.calculateHmac('hmac-1', data);
             const secondHmac = await multiKeyProvider.calculateHmac('hmac-2', data);
 
-            expect(firstHmac.equals(secondHmac)).toBe(false);
+            expect(firstHmac.keyId).toBe('hmac-1');
+            expect(secondHmac.keyId).toBe('hmac-2');
+            expect(firstHmac.index.equals(secondHmac.index)).toBe(false);
         });
     });
 
@@ -292,7 +296,8 @@ describe('LocalKeyProvider', () => {
             const expected = createHmac('sha256', originalKey).update(data).digest();
             const result = await provider.calculateHmac('hmac-1', data);
 
-            expect(result.equals(expected)).toBe(true);
+            expect(result.keyId).toBe('hmac-1');
+            expect(result.index.equals(expected)).toBe(true);
         });
 
         it('should protect its internal maps from external modifications', async () => {
@@ -306,7 +311,8 @@ describe('LocalKeyProvider', () => {
             const result = await provider.calculateHmac('hmac-1', data);
 
             expect(unwrappedKey.equals(dataKey)).toBe(true);
-            expect(result.equals(expectedHmac)).toBe(true);
+            expect(result.keyId).toBe('hmac-1');
+            expect(result.index.equals(expectedHmac)).toBe(true);
         });
     });
 });

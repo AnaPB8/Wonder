@@ -119,12 +119,15 @@ The current implementation provides:
 
 - Independent HMAC key material.
 - Domain separation between different indexed fields.
-- Institution-specific academic identifier contexts.
+- Institution-specific email and academic identifier contexts.
 - Consistent identifier normalization.
 - Active HMAC key selection.
 - Explicit HMAC key selection.
+- Retrieval of the identifier of the HMAC key used to generate each blind index.
 
 Blind indexes allow the application to perform exact-match lookups without storing sensitive identifiers in plaintext.
+
+The email addresses and academic identifiers are unique within each institution. Therefore, the institution identifier is included in both blind index contexts. This serves to prevent direct correlation of identical identifiers across different institutions through their blind indexes.
 
 However, they do not provide the same confidentiality properties as randomized encryption. This is because equal normalized values within the same cryptographic context and using the same HMAC key produce equal indexes.
 

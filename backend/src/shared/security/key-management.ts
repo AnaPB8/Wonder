@@ -13,6 +13,12 @@ export interface WrappedKey {
     readonly encryptedKey: Buffer;
 }
 
+// Represents a blind index and the identifier of the HMAC key used to generate it
+export interface GeneratedBlindIndex {
+    readonly keyId: string;
+    readonly index: Buffer;
+}
+
 // Defines the operations required to manage encryption keys that
 // need to be implemented by a key provider
 export interface EncryptionKeyProvider {
@@ -31,7 +37,8 @@ export interface EncryptionKeyProvider {
 export interface BlindIndexKeyProvider {
 
     // Calculates an HMAC using the specified key or the active key
-    calculateHmac(keyId: string | undefined, data: Buffer): Promise<Buffer>;
+    // Returns the blind index and the identifier of the selected key
+    calculateHmac(keyId: string | undefined, data: Buffer): Promise<GeneratedBlindIndex>;
 }
 
 // Validates the length of a cryptographic key
