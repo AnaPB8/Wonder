@@ -41,7 +41,7 @@ function requireEnvVariable(env: NodeJS.ProcessEnv, name: string): string {
 // Parses and decodes a JSON collection of cryptographic keys
 function parseKeys(value: string, variableName: string): Map<string, Buffer> {
 
-    let parsed: unknown; // we don't know the type
+    let parsed: unknown;
 
     try {
         parsed = JSON.parse(value);
@@ -49,28 +49,51 @@ function parseKeys(value: string, variableName: string): Map<string, Buffer> {
         throw new Error(`Invalid JSON configuration: ${variableName}`);
     }
 
-    // Ensures that the configuration is a JSON object
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    // Ensures that the configuration is a non-empty JSON array
+    if (!Array.isArray(parsed) || parsed.length === 0) {
         throw new Error(`Invalid key configuration: ${variableName}`);
     }
 
     const keys = new Map<string, Buffer>();
 
-    // We go through the properties and values of parsed
-    // (the identifier of each key and its Base64 representation)
-    for (const [keyId, encodedKey] of Object.entries(parsed)) {
+    // Validates each entry before adding it to the key collection
+    for (const entry of parsed) {
 
-        if (typeof encodedKey !== 'string') {
+        if (!isValidKeyEntry(entry)) {
             throw new Error(`Invalid key configuration: ${variableName}`);
+        }
+
+        const {id, key} = entry;
+
+        // Prevents duplicate key identifiers
+        if (keys.has(id)) {
+            throw new Error(`Duplicate key identifier in: ${variableName}`);
         }
 
         // Decodes and validates the cryptographic key
         try {
-            keys.set(keyId, decodeKey(encodedKey));
+            keys.set(id, decodeKey(key));
         } catch {
             throw new Error(`Invalid cryptographic key in: ${variableName}`);
         }
     }
 
     return keys;
+}
+
+// Validates the structure of a cryptographic key entry
+// If it returns true, entry can be treated as an object with two
+// properties (id and key)
+function isValidKeyEntry(entry: unknown): entry is {id: string; key: string} {
+
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+        return false;
+    }
+
+    return Object.keys(entry).length === 2
+        && 'id' in entry
+        && 'key' in entry
+        && typeof entry.id === 'string'
+        && entry.id.trim().length > 0
+        && typeof entry.key === 'string';
 }
