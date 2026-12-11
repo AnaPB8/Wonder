@@ -114,7 +114,7 @@ ALTER TABLE "Grade"
   ADD CONSTRAINT grade_value_non_negative CHECK ("value" IS NULL OR "value" >= 0),
   -- An AUTO grade comes from an attempt; a MANUAL or IMPORT one was set by someone.
   ADD CONSTRAINT grade_auto_has_attempt   CHECK ("source" <> 'AUTO' OR "attemptId" IS NOT NULL),
-  ADD CONSTRAINT grade_manual_has_grader  CHECK ("source" = 'AUTO' OR "gradedById" IS NOT NULL);
+  ADD CONSTRAINT grade_manual_has_grader  CHECK ("source" = 'AUTO' OR "gradedByUserId" IS NOT NULL);
 
 ALTER TABLE "GradeHistory"
   -- A manual change requires a reason.
@@ -200,7 +200,7 @@ LANGUAGE plpgsql AS $$
 DECLARE user_inst uuid; class_inst uuid; uid uuid;
 BEGIN
   IF TG_TABLE_NAME = 'Classroom' THEN
-    uid := NEW."createdById";
+    uid := NEW."createdByUserId";
     class_inst := NEW."institutionId";
   ELSE -- ClassroomMember
     uid := NEW."userId";
@@ -214,7 +214,7 @@ BEGIN
 END $$;
 
 CREATE TRIGGER classroom_creator_same_institution
-  BEFORE INSERT OR UPDATE OF "institutionId", "createdById" ON "Classroom"
+  BEFORE INSERT OR UPDATE OF "institutionId", "createdByUserId" ON "Classroom"
   FOR EACH ROW EXECUTE FUNCTION wonder_check_same_institution();
 
 CREATE TRIGGER classroom_member_same_institution
@@ -457,7 +457,7 @@ CREATE OR REPLACE FUNCTION wonder_check_grade_item_classroom() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM "GradeCategory"
-                  WHERE "id" = NEW."categoryId" AND "classroomId" = NEW."classroomId") THEN
+                  WHERE "id" = NEW."gradeCategoryId" AND "classroomId" = NEW."classroomId") THEN
     RAISE EXCEPTION 'The category does not belong to the class of the column';
   END IF;
   IF NEW."activityId" IS NOT NULL AND NOT EXISTS (
@@ -469,7 +469,7 @@ BEGIN
 END $$;
 
 CREATE TRIGGER grade_item_same_classroom
-  BEFORE INSERT OR UPDATE OF "classroomId", "categoryId", "activityId" ON "GradeItem"
+  BEFORE INSERT OR UPDATE OF "classroomId", "gradeCategoryId", "activityId" ON "GradeItem"
   FOR EACH ROW EXECUTE FUNCTION wonder_check_grade_item_classroom();
 
 
