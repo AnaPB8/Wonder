@@ -1,0 +1,62 @@
+import { z } from 'zod';
+
+// 3 to 30 chars, only ASCII letters, numbers and _
+// no internal spaces and converted to lowercase
+const usernameSchema = z.string()
+    .trim()
+    .min(3)
+    .max(30)
+    .regex(/^[a-zA-Z0-9_]+$/)
+    .transform(username => username.toLowerCase());
+
+// Same normalization as in blind-index.ts
+const emailSchema = z.string()
+    .trim()
+    .normalize('NFC')
+    .toLowerCase()
+    .normalize('NFC')
+    .max(254)
+    .pipe(z.email());
+
+// 15 to 128 Unicode code points, NFC normalization
+// no requirements for uppercase, lowercase or symbols
+// preserve whitespace
+// case-sensitive
+const passwordSchema = z.string()
+    .max(1024)
+    .normalize('NFC')
+    .refine(password => {
+        const length = Array.from(password).length;
+        return length >= 15 && length <= 128;
+    }, {
+        message: 'The password must contain between 15 and 128 characters.'
+    });
+
+// Same normalization as in blind-index.ts
+const academicIdentifierSchema = z.string()
+    .trim()
+    .normalize('NFC')
+    .toUpperCase()
+    .normalize('NFC')
+    .min(1)
+    .max(100);
+
+export const registerSchema = z.strictObject({
+    username: usernameSchema,
+    email: emailSchema,
+    password: passwordSchema,
+    institutionId: z.uuid(),
+    academicIdentifier: academicIdentifierSchema.optional(),
+    locale: z.enum(['es', 'en']).default('es')
+});
+
+// Registration password length policy does not apply to login
+export const loginSchema = z.strictObject({
+    username: usernameSchema,
+    password: z.string()
+        .min(1)
+        .max(1024)
+});
+
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type LoginInput = z.infer<typeof loginSchema>;

@@ -9,10 +9,10 @@ app.disable('x-powered-by');
 app.use(express.json());
 
 app.get('/api/health', (_req, res) => {
-  res.json({
-    status: 'ok',
-    application: 'Wonder API'
-  });
+    res.json({
+        status: 'ok',
+        application: 'Wonder API'
+    });
 });
 
 export default app;
