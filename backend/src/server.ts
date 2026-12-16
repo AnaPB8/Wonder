@@ -2,8 +2,10 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {parse} from 'dotenv';
 
-import app from './app.js';
+import {createApp} from './app.js';
+import {createPrismaClient} from './shared/database/prisma-client.js';
 import {createLocalSecurityServices} from './shared/security/security-services.js';
+import {RegistrationService} from './modules/auth/services/registration.service.js';
 
 const PORT = 3000;
 
@@ -19,13 +21,19 @@ function startServer(): void {
 
     // Loads the cryptographic configuration without modifying process.env
     const keyEnvironment = parse(readFileSync(keyFilePath, 'utf8'));
+    const security = createLocalSecurityServices(keyEnvironment);
 
-    const runtime = {
-        app,
-        security: createLocalSecurityServices(keyEnvironment)
-    };
+    // Loads the database configuration without modifying process.env
+    const envFilePath = resolve(process.cwd(), '.env');
+    const environment = parse(readFileSync(envFilePath, 'utf8'));
 
-    runtime.app.listen(PORT, () => {
+    const prisma = createPrismaClient(environment);
+
+    // Creates and injects the application dependencies
+    const registrationService = new RegistrationService(prisma, security);
+    const app = createApp(registrationService);
+
+    app.listen(PORT, '127.0.0.1', () => {
         console.log(`Wonder API running on port ${PORT}`);
     });
 }
