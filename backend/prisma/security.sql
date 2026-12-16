@@ -71,6 +71,11 @@ ALTER TABLE "User"
     )
   );
 
+-- Email verification tokens
+ALTER TABLE "EmailVerificationToken"
+  ADD CONSTRAINT email_verification_token_hash_length CHECK (octet_length("tokenHash") = 32),
+  ADD CONSTRAINT email_verification_token_expiration_valid CHECK ("expiresAt" > "createdAt");
+
 -- Classrooms
 ALTER TABLE "Classroom"
   ADD CONSTRAINT classroom_academic_year_format CHECK ("academicYear" ~ '^\d{4}/\d{4}$'); -- "2026/2027"
