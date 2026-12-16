@@ -1,6 +1,6 @@
 import {describe, it, expect} from 'vitest';
 
-import {hashPassword, verifyPassword} from '../../../../modules/auth/services/password.service.js';
+import {hashPassword, verifyPassword} from '../../../../../modules/auth/services/password.service.js';
 
 // Unit tests for password hashing and verification
 describe('Password service', () => {
