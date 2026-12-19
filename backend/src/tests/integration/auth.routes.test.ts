@@ -3,8 +3,25 @@ import request from 'supertest';
 
 import {createApp} from '../../app.js';
 import {RegistrationError, type RegistrationService} from '../../modules/auth/services/registration.service.js';
+import {EmailVerificationError, type EmailVerificationService} from '../../modules/auth/services/email-verification.service.js';
 
-// Integration tests for the registration API using a mocked service
+// Injects mocked authentication services into the real Express application
+const register = vi.fn<RegistrationService['register']>();
+const verifyEmail = vi.fn<EmailVerificationService['verifyEmail']>();
+const app = createApp({register}, {verifyEmail});
+
+// Resets the mocked services before each test
+beforeEach(() => {
+    register.mockReset();
+    verifyEmail.mockReset();
+});
+
+// Restores the original implementations of spied functions
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+// Integration tests for the registration API using mocked services
 describe('Registration API', () => {
 
     const endpoint = '/api/auth/register';
@@ -26,17 +43,8 @@ describe('Registration API', () => {
         locale: 'es' as const
     };
 
-    // Injects a mocked registration service into the real Express application
-    const register = vi.fn<RegistrationService['register']>();
-    const app = createApp({register});
-
     beforeEach(() => {
-        register.mockReset();
         register.mockResolvedValue(registeredUser);
-    });
-
-    afterEach(() => {
-        vi.restoreAllMocks();
     });
 
     describe('Successful registration', () => {
@@ -47,6 +55,7 @@ describe('Registration API', () => {
             expect(response.status).toBe(202);
             expect(response.body).toEqual({code: 'REGISTRATION_REQUEST_ACCEPTED'});
             expect(register).toHaveBeenCalledTimes(1);
+            expect(verifyEmail).not.toHaveBeenCalled();
         });
 
         it('should pass validated and normalized data to the registration service', async () => {
@@ -185,6 +194,115 @@ describe('Registration API', () => {
             expect(response.status).toBe(415);
             expect(response.body).toEqual({code: 'UNSUPPORTED_REQUEST_FORMAT'});
             expect(register).not.toHaveBeenCalled();
+        });
+    });
+});
+
+// Integration tests for the email verification API using mocked services
+describe('Email verification API', () => {
+
+    const endpoint = '/api/auth/verify-email';
+
+    // Example verification credentials used only for testing
+    const verificationInput = {
+        token: Buffer.alloc(32, 1).toString('base64url'),
+        password: 'ExamplePassword123!'
+    };
+
+    beforeEach(() => {
+        verifyEmail.mockResolvedValue(undefined);
+    });
+
+    describe('Successful verification', () => {
+
+        it('should verify the email using the supplied token and password', async () => {
+            const response = await request(app).post(endpoint).send(verificationInput);
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({code: 'EMAIL_VERIFIED'});
+            expect(verifyEmail).toHaveBeenCalledTimes(1);
+            expect(verifyEmail).toHaveBeenCalledWith(
+                verificationInput.token, verificationInput.password
+            );
+            expect(register).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('Request validation', () => {
+
+        const invalidInputs = [
+            {description: 'missing required fields', input: {}},
+            {description: 'a missing token', input: {...verificationInput, token: undefined}},
+            {description: 'a missing password', input: {...verificationInput, password: undefined}},
+            {description: 'an invalid token', input: {...verificationInput, token: 'invalid'}},
+            {description: 'an empty password', input: {...verificationInput, password: ''}},
+            {description: 'an oversized password', input: {...verificationInput, password: 'a'.repeat(1025)}},
+            {description: 'a non-string token', input: {...verificationInput, token: 123}},
+            {description: 'an unexpected user identifier', input: {...verificationInput, userId: 'example-user'}}
+        ];
+
+        it.each(invalidInputs)('should reject a request containing $description', async ({input}) => {
+            const response = await request(app).post(endpoint).send(input);
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({code: 'INVALID_VERIFICATION_REQUEST'});
+            expect(verifyEmail).not.toHaveBeenCalled();
+        });
+
+        it('should reject a request without a body', async () => {
+            const response = await request(app).post(endpoint);
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({code: 'INVALID_VERIFICATION_REQUEST'});
+            expect(verifyEmail).not.toHaveBeenCalled();
+        });
+
+        // Email verification must require an explicit POST request
+        it('should not verify an email through a GET request', async () => {
+            const response = await request(app).get(endpoint);
+
+            expect(response.status).toBe(404);
+            expect(verifyEmail).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('Verification errors', () => {
+
+        it('should return a generic response for an invalid verification request', async () => {
+            verifyEmail.mockRejectedValueOnce(
+                new EmailVerificationError('INVALID_VERIFICATION_REQUEST')
+            );
+
+            const response = await request(app).post(endpoint).send(verificationInput);
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({code: 'INVALID_VERIFICATION_REQUEST'});
+            expect(verifyEmail).toHaveBeenCalledTimes(1);
+        });
+
+        const unexpectedErrors = [
+            {
+                description: 'an unexpected verification error code',
+                error: new EmailVerificationError('VERIFICATION_NOT_AVAILABLE')
+            },
+            {
+                description: 'an internal server error',
+                error: new Error('Example confidential error details')
+            }
+        ];
+
+        it.each(unexpectedErrors)('should handle $description without exposing internal information', async ({error}) => {
+            const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+            verifyEmail.mockRejectedValueOnce(error);
+
+            const response = await request(app).post(endpoint).send(verificationInput);
+
+            expect(response.status).toBe(500);
+            expect(response.body).toEqual({code: 'INTERNAL_SERVER_ERROR'});
+            expect(response.text).not.toContain(error.message);
+            expect(errorLog).toHaveBeenCalledTimes(1);
+            expect(errorLog).toHaveBeenCalledWith('Unexpected error while processing a request.');
         });
     });
 });

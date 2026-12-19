@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
     registerSchema,
-    loginSchema
+    loginSchema,
+    verifyEmailSchema
 } from '../../../../../modules/auth/schemas/auth.schema.js';
 
 // Valid base inputs
@@ -19,7 +20,7 @@ const validLoginInput = {
     password: 'a-valid-password-123'
 };
 
-// Invalid inputs shared by both schemas
+// Invalid usernames shared by registration and login
 const invalidUsernames = [
     '', '     ', 'ab', 'a'.repeat(31),
     'student name', 'student-name', 'student.name',
@@ -389,4 +390,93 @@ describe('loginSchema', () => {
 
     });
 
+});
+
+describe('verifyEmailSchema', () => {
+
+    const validInput = {
+        token: Buffer.alloc(32, 1).toString('base64url'),
+        password: 'a-valid-password-123'
+    };
+
+    describe('Valid verification', () => {
+
+        it('should accept valid email verification data', () => {
+            expect(verifyEmailSchema.parse(validInput)).toEqual(validInput);
+        });
+
+        // Password normalization is handled by the password service
+        it.each(['  MyValidPasswordABC  ', 'e\u0301'.repeat(15)])(
+            'should preserve password before service-level normalization: %s', password => {
+                expect(verifyEmailSchema.parse({
+                    ...validInput, password
+                }).password).toBe(password);
+            }
+        );
+
+        it.each([1, 5, 129, 1024])('should accept password with %i characters', length => {
+            expect(verifyEmailSchema.safeParse({
+                ...validInput, password: 'a'.repeat(length)
+            }).success).toBe(true);
+        });
+    });
+
+    describe('Token validation', () => {
+
+        const invalidTokens = [
+            { description: 'empty', token: '' },
+            { description: 'too short', token: validInput.token.slice(1) },
+            { description: 'too long', token: `${validInput.token}A` },
+            { description: 'padded', token: `${validInput.token}=` },
+            { description: 'with invalid characters', token: `${validInput.token.slice(0, -1)}+` },
+            { description: 'with whitespace', token: ` ${validInput.token.slice(1)}` }
+        ];
+
+        it.each(invalidTokens)('should reject an invalid token: $description', ({ token }) => {
+            expect(verifyEmailSchema.safeParse({
+                ...validInput, token
+            }).success).toBe(false);
+        });
+    });
+
+    describe('Invalid verification', () => {
+
+        it.each([0, 1025])('should reject password with %i characters', length => {
+            expect(verifyEmailSchema.safeParse({
+                ...validInput, password: 'a'.repeat(length)
+            }).success).toBe(false);
+        });
+
+        it.each(['token', 'password'])('should reject verification without %s', field => {
+            expect(verifyEmailSchema.safeParse({
+                ...validInput, [field]: undefined
+            }).success).toBe(false);
+        });
+
+        it.each(['token', 'password'])('should reject non-string %s', field => {
+            expect(verifyEmailSchema.safeParse({
+                ...validInput, [field]: 123
+            }).success).toBe(false);
+        });
+
+        it.each(invalidObjectInputs)('should reject non-object input: $input', ({ input }) => {
+            expect(verifyEmailSchema.safeParse(input).success).toBe(false);
+        });
+    });
+
+    describe('Unexpected field rejection', () => {
+
+        it.each([
+            { field: 'userId', value: validRegisterInput.institutionId },
+            { field: 'email', value: validRegisterInput.email },
+            { field: 'username', value: validRegisterInput.username },
+            { field: 'status', value: 'ACTIVE' },
+            { field: 'emailVerifiedAt', value: new Date() },
+            { field: 'institutionVerifiedAt', value: new Date() }
+        ])('should reject unexpected field: $field', ({ field, value }) => {
+            expect(verifyEmailSchema.safeParse({
+                ...validInput, [field]: value
+            }).success).toBe(false);
+        });
+    });
 });

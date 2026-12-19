@@ -3,7 +3,8 @@ import {Prisma, type PrismaClient} from '../../../generated/prisma/client.js';
 import {verifyPassword} from './password.service.js';
 import {
     generateEmailVerificationToken,
-    hashEmailVerificationToken
+    hashEmailVerificationToken,
+    InvalidEmailVerificationTokenError
 } from './email-verification-token.service.js';
 
 const MAX_TRANSACTION_ATTEMPTS = 3;
@@ -70,8 +71,11 @@ export class EmailVerificationService {
 
         try {
             tokenHash = Uint8Array.from(hashEmailVerificationToken(token));
-        } catch {
-            throw new EmailVerificationError('INVALID_VERIFICATION_REQUEST');
+        } catch (error) {
+            if (error instanceof InvalidEmailVerificationTokenError) {
+                throw new EmailVerificationError('INVALID_VERIFICATION_REQUEST');
+            }
+            throw error;
         }
 
         // Retrieves the token and the information required for verification

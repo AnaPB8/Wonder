@@ -5,6 +5,15 @@ const TOKEN_LENGTH = 32; // 256 bits
 const TOKEN_ENCODED_LENGTH = 43; // Base64url without padding
 const TOKEN_VALIDITY_MS = 24 * 60 * 60 * 1000; // 24 hours validity
 
+// Represents an invalid email verification token
+export class InvalidEmailVerificationTokenError extends Error {
+
+    constructor() {
+        super('Invalid email verification token');
+        this.name = 'InvalidEmailVerificationTokenError';
+    }
+}
+
 export interface EmailVerificationTokenData {
     readonly token: string;
     readonly tokenHash: Buffer;
@@ -35,7 +44,7 @@ export function generateEmailVerificationToken(now: Date = new Date()): EmailVer
 export function hashEmailVerificationToken(token: string): Buffer {
 
     if (token.length !== TOKEN_ENCODED_LENGTH || !/^[A-Za-z0-9_-]+$/.test(token)) {
-        throw new Error('Invalid email verification token');
+        throw new InvalidEmailVerificationTokenError();
     }
 
     const tokenBytes = Buffer.from(token, 'base64url');
@@ -43,7 +52,7 @@ export function hashEmailVerificationToken(token: string): Buffer {
     try {
         // Ensures that the token has a canonical Base64url representation
         if (tokenBytes.length !== TOKEN_LENGTH || tokenBytes.toString('base64url') !== token) {
-            throw new Error('Invalid email verification token');
+            throw new InvalidEmailVerificationTokenError();
         }
 
         return hashTokenBytes(tokenBytes);

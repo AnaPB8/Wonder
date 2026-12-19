@@ -2,9 +2,13 @@ import express, {type Express, type ErrorRequestHandler} from 'express';
 
 import {createAuthRouter} from './modules/auth/routes/auth.routes.js';
 import {type RegistrationService} from './modules/auth/services/registration.service.js';
+import {type EmailVerificationService} from './modules/auth/services/email-verification.service.js';
 
 // Creates the Express application with its required dependencies
-export function createApp(registrationService: Pick<RegistrationService, 'register'>): Express {
+export function createApp(
+    registrationService: Pick<RegistrationService, 'register'>,
+    emailVerificationService: Pick<EmailVerificationService, 'verifyEmail'>
+): Express {
 
     const app = express();
 
@@ -21,7 +25,7 @@ export function createApp(registrationService: Pick<RegistrationService, 'regist
         });
     });
 
-    app.use('/api/auth', createAuthRouter(registrationService));
+    app.use('/api/auth', createAuthRouter(registrationService, emailVerificationService));
 
     app.use(errorHandler);
 

@@ -2,7 +2,8 @@ import {describe, it, expect} from 'vitest';
 
 import {
     generateEmailVerificationToken,
-    hashEmailVerificationToken
+    hashEmailVerificationToken,
+    InvalidEmailVerificationTokenError
 } from '../../../../../modules/auth/services/email-verification-token.service.js';
 
 // Unit tests for email verification token generation and hashing
@@ -85,7 +86,7 @@ describe('Email verification token service', () => {
 
         it.each(invalidTokens)('should reject a token that is $description', ({token}) => {
             expect(() => hashEmailVerificationToken(token))
-                .toThrow(new Error('Invalid email verification token'));
+                .toThrow(new InvalidEmailVerificationTokenError());
         });
 
         it('should reject a non-canonical Base64url token', () => {
@@ -96,7 +97,7 @@ describe('Email verification token service', () => {
                 .toEqual(Buffer.from(exampleToken, 'base64url'));
 
             expect(() => hashEmailVerificationToken(invalidToken))
-                .toThrow(new Error('Invalid email verification token'));
+                .toThrow(new InvalidEmailVerificationTokenError());
         });
     });
 });

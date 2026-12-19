@@ -9,6 +9,7 @@ import {loadEmailConfig} from './shared/email/email-config.js';
 import {SmtpEmailProvider} from './shared/email/providers/smtp-email.provider.js';
 import {RegistrationService} from './modules/auth/services/registration.service.js';
 import {EmailVerificationMailService} from './modules/auth/services/email-verification-mail.service.js';
+import {EmailVerificationService} from './modules/auth/services/email-verification.service.js';
 
 const PORT = 3000;
 
@@ -41,7 +42,8 @@ function startServer(): void {
 
     // Creates and injects the application dependencies
     const registrationService = new RegistrationService(prisma, security, verificationMail);
-    const app = createApp(registrationService);
+    const emailVerificationService = new EmailVerificationService(prisma);
+    const app = createApp(registrationService, emailVerificationService);
 
     app.listen(PORT, '127.0.0.1', () => {
         console.log(`Wonder API running on port ${PORT}`);

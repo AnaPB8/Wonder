@@ -58,5 +58,14 @@ export const loginSchema = z.strictObject({
         .max(1024)
 });
 
+// Validates email verification requests
+export const verifyEmailSchema = z.strictObject({
+    token: z.string()
+        .length(43)
+        .regex(/^[A-Za-z0-9_-]+$/),
+    password: loginSchema.shape.password
+});
+
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type VerifyEmailInput = z.infer<typeof verifyEmailSchema>;
