@@ -5,7 +5,10 @@ import {parse} from 'dotenv';
 import {createApp} from './app.js';
 import {createPrismaClient} from './shared/database/prisma-client.js';
 import {createLocalSecurityServices} from './shared/security/security-services.js';
+import {loadEmailConfig} from './shared/email/email-config.js';
+import {SmtpEmailProvider} from './shared/email/providers/smtp-email.provider.js';
 import {RegistrationService} from './modules/auth/services/registration.service.js';
+import {EmailVerificationMailService} from './modules/auth/services/email-verification-mail.service.js';
 
 const PORT = 3000;
 
@@ -23,14 +26,21 @@ function startServer(): void {
     const keyEnvironment = parse(readFileSync(keyFilePath, 'utf8'));
     const security = createLocalSecurityServices(keyEnvironment);
 
-    // Loads the database configuration without modifying process.env
+    // Loads the application configuration without modifying process.env
     const envFilePath = resolve(process.cwd(), '.env');
     const environment = parse(readFileSync(envFilePath, 'utf8'));
+
+    // Initializes the email delivery infrastructure
+    const emailConfig = loadEmailConfig(environment);
+    const emailProvider = new SmtpEmailProvider(emailConfig.smtp);
+    const verificationMail = new EmailVerificationMailService(
+        emailProvider, emailConfig.applicationUrl
+    );
 
     const prisma = createPrismaClient(environment);
 
     // Creates and injects the application dependencies
-    const registrationService = new RegistrationService(prisma, security);
+    const registrationService = new RegistrationService(prisma, security, verificationMail);
     const app = createApp(registrationService);
 
     app.listen(PORT, '127.0.0.1', () => {

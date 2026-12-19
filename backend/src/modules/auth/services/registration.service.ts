@@ -3,6 +3,8 @@ import { Prisma, type PrismaClient } from '../../../generated/prisma/client.js';
 import { type SecurityServices } from '../../../shared/security/security-services.js';
 import { type RegisterInput } from '../schemas/auth.schema.js';
 import { hashPassword } from './password.service.js';
+import { generateEmailVerificationToken } from './email-verification-token.service.js';
+import { type EmailVerificationMailService } from './email-verification-mail.service.js';
 
 // Expected registration errors
 export class RegistrationError extends Error {
@@ -19,7 +21,8 @@ export class RegistrationService {
 
     constructor(
         private readonly prisma: PrismaClient,
-        private readonly security: SecurityServices
+        private readonly security: SecurityServices,
+        private readonly verificationMail: Pick<EmailVerificationMailService, 'sendVerificationEmail'>
     ) {}
 
     // Registers a new student using previously validated input
@@ -67,9 +70,12 @@ export class RegistrationService {
         // Hash the password before accessing the database for persistence
         const passwordHash = await hashPassword(input.password);
 
+        // Generate the initial email verification token
+        const { token, tokenHash, createdAt, expiresAt } = generateEmailVerificationToken();
+
         try {
-            // Create the user, credentials and initial role atomically
-            return await this.prisma.user.create({
+            // Create the user, credentials, initial role and verification token atomically
+            const user = await this.prisma.user.create({
                 data: {
                     id: userId,
                     username: input.username,
@@ -86,13 +92,10 @@ export class RegistrationService {
 
                     academicIdentifierEnc: academicIdentifierEnc
                         ? Uint8Array.from(academicIdentifierEnc) : null,
-
                     academicIdentifierHash: academicIdentifierIndex
                         ? Uint8Array.from(academicIdentifierIndex.index) : null,
-
                     academicIdentifierHashKeyId:
                         academicIdentifierIndex?.keyId ?? null,
-
                     wrappedEncryptionKey: Uint8Array.from(wrappedKey.encryptedKey),
                     encryptionKeyId: wrappedKey.keyId,
 
@@ -102,6 +105,15 @@ export class RegistrationService {
 
                     roles: {
                         create: { role: 'STUDENT' }
+                    },
+
+                    // Only the token hash is persisted
+                    emailVerificationToken: {
+                        create: {
+                            tokenHash: Uint8Array.from(tokenHash),
+                            createdAt,
+                            expiresAt
+                        }
                     }
                 },
 
@@ -114,6 +126,18 @@ export class RegistrationService {
                     institutionId: true
                 }
             });
+
+            // Send the verification email only after successful persistence
+            try {
+                await this.verificationMail.sendVerificationEmail(
+                    input.email, token, input.locale
+                );
+            } catch {
+                // Preserve the registered account if email delivery fails
+                console.warn('Unable to deliver registration verification email.');
+            }
+
+            return user;
 
         } catch (error) {
             // Handle uniqueness conflicts without exposing sensitive data

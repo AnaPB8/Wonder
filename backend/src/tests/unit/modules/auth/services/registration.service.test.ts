@@ -4,6 +4,8 @@ import { type SecurityServices } from '../../../../../shared/security/security-s
 import { type RegisterInput } from '../../../../../modules/auth/schemas/auth.schema.js';
 import { RegistrationService, RegistrationError } from '../../../../../modules/auth/services/registration.service.js';
 import { hashPassword } from '../../../../../modules/auth/services/password.service.js';
+import { type EmailVerificationMailService } from '../../../../../modules/auth/services/email-verification-mail.service.js';
+import { hashEmailVerificationToken } from '../../../../../modules/auth/services/email-verification-token.service.js';
 
 // Mock password hashing to avoid expensive cryptographic operations
 vi.mock('../../../../../modules/auth/services/password.service.js', () => ({
@@ -70,6 +72,11 @@ describe('RegistrationService', () => {
         }
     } as unknown as SecurityServices;
 
+    // Mock email verification delivery
+    const verificationMail = {
+        sendVerificationEmail: vi.fn<EmailVerificationMailService['sendVerificationEmail']>()
+    };
+
     let service: RegistrationService;
 
     beforeEach(() => {
@@ -77,6 +84,7 @@ describe('RegistrationService', () => {
 
         findInstitution.mockResolvedValue({ id: institutionId });
         createUserKey.mockResolvedValue(wrappedKey);
+        verificationMail.sendVerificationEmail.mockResolvedValue(undefined);
 
         encryptField.mockImplementation(async (_userId: string, field: string) => {
             if (field === 'email') {
@@ -103,7 +111,7 @@ describe('RegistrationService', () => {
             institutionId
         }));
 
-        service = new RegistrationService(prisma, security);
+        service = new RegistrationService(prisma, security, verificationMail);
     });
 
     describe('Successful registration', () => {
@@ -219,7 +227,7 @@ describe('RegistrationService', () => {
 
     describe('User persistence', () => {
 
-        // A single nested write creates the user, credentials and initial role
+        // A single nested write creates the user, credentials, initial role and verification token
         it('should persist the protected user data using a nested write', async () => {
             const result = await service.register(validInput);
 
@@ -252,6 +260,14 @@ describe('RegistrationService', () => {
 
                     roles: {
                         create: { role: 'STUDENT' }
+                    },
+
+                    emailVerificationToken: {
+                        create: {
+                            tokenHash: expect.any(Uint8Array),
+                            createdAt: expect.any(Date),
+                            expiresAt: expect.any(Date)
+                        }
                     }
                 },
 
@@ -315,6 +331,80 @@ describe('RegistrationService', () => {
             expect(persistedData).not.toContain(validInput.password);
         });
 
+    });
+
+    describe('Email verification', () => {
+
+        it.each(['es', 'en'] as const)('should send a verification email in locale: %s', async locale => {
+            await service.register({ ...validInput, locale });
+
+            expect(verificationMail.sendVerificationEmail).toHaveBeenCalledTimes(1);
+            expect(verificationMail.sendVerificationEmail).toHaveBeenCalledWith(
+                validInput.email, expect.any(String), locale
+            );
+        });
+
+        it('should persist the hash corresponding to the delivered token', async () => {
+            await service.register(validInput);
+
+            const token = verificationMail.sendVerificationEmail.mock.calls[0]![1];
+            const tokenData = createUser.mock.calls[0]![0].data.emailVerificationToken.create;
+
+            expect(tokenData.tokenHash).toEqual(
+                Uint8Array.from(hashEmailVerificationToken(token))
+            );
+        });
+
+        it('should persist a verification token with a validity of 24 hours', async () => {
+            await service.register(validInput);
+
+            const tokenData = createUser.mock.calls[0]![0].data.emailVerificationToken.create;
+
+            expect(tokenData.expiresAt.getTime() - tokenData.createdAt.getTime())
+                .toBe(24 * 60 * 60 * 1000);
+        });
+
+        it('should never persist or return the plaintext verification token', async () => {
+            const result = await service.register(validInput);
+
+            const token = verificationMail.sendVerificationEmail.mock.calls[0]![1];
+            const persistedData = JSON.stringify(createUser.mock.calls[0]![0].data);
+
+            expect(persistedData).not.toContain(token);
+            expect(JSON.stringify(result)).not.toContain(token);
+        });
+
+        it('should not send a verification email if persistence fails', async () => {
+            const error = new Error('Database operation failed');
+
+            createUser.mockRejectedValueOnce(error);
+
+            await expect(service.register(validInput)).rejects.toBe(error);
+
+            expect(verificationMail.sendVerificationEmail).not.toHaveBeenCalled();
+        });
+
+        it('should preserve successful registration if email delivery fails', async () => {
+            const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+            verificationMail.sendVerificationEmail.mockRejectedValueOnce(
+                new Error('Example confidential SMTP error')
+            );
+
+            try {
+                const result = await service.register(validInput);
+
+                expect(result.status).toBe('PENDING_VERIFICATION');
+                expect(createUser).toHaveBeenCalledTimes(1);
+                expect(verificationMail.sendVerificationEmail).toHaveBeenCalledTimes(1);
+                expect(warning).toHaveBeenCalledTimes(1);
+                expect(warning).toHaveBeenCalledWith(
+                    'Unable to deliver registration verification email.'
+                );
+            } finally {
+                warning.mockRestore();
+            }
+        });
     });
 
     describe('Registration errors', () => {
