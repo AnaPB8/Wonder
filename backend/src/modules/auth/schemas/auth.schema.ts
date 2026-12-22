@@ -58,6 +58,9 @@ export const loginSchema = z.strictObject({
         .max(1024)
 });
 
+// Resend requests require the same credentials as login requests
+export const resendVerificationSchema = loginSchema;
+
 // Validates email verification requests
 export const verifyEmailSchema = z.strictObject({
     token: z.string()

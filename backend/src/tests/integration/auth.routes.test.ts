@@ -4,16 +4,19 @@ import request from 'supertest';
 import {createApp} from '../../app.js';
 import {RegistrationError, type RegistrationService} from '../../modules/auth/services/registration.service.js';
 import {EmailVerificationError, type EmailVerificationService} from '../../modules/auth/services/email-verification.service.js';
+import {type EmailVerificationResendService} from '../../modules/auth/services/email-verification-resend.service.js';
 
 // Injects mocked authentication services into the real Express application
 const register = vi.fn<RegistrationService['register']>();
 const verifyEmail = vi.fn<EmailVerificationService['verifyEmail']>();
-const app = createApp({register}, {verifyEmail});
+const resendVerificationEmail = vi.fn<EmailVerificationResendService['resendVerificationEmail']>();
+const app = createApp({register}, {verifyEmail}, {resendVerificationEmail});
 
 // Resets the mocked services before each test
 beforeEach(() => {
     register.mockReset();
     verifyEmail.mockReset();
+    resendVerificationEmail.mockReset();
 });
 
 // Restores the original implementations of spied functions
@@ -56,6 +59,7 @@ describe('Registration API', () => {
             expect(response.body).toEqual({code: 'REGISTRATION_REQUEST_ACCEPTED'});
             expect(register).toHaveBeenCalledTimes(1);
             expect(verifyEmail).not.toHaveBeenCalled();
+            expect(resendVerificationEmail).not.toHaveBeenCalled();
         });
 
         it('should pass validated and normalized data to the registration service', async () => {
@@ -225,6 +229,7 @@ describe('Email verification API', () => {
                 verificationInput.token, verificationInput.password
             );
             expect(register).not.toHaveBeenCalled();
+            expect(resendVerificationEmail).not.toHaveBeenCalled();
         });
     });
 
@@ -301,6 +306,96 @@ describe('Email verification API', () => {
             expect(response.status).toBe(500);
             expect(response.body).toEqual({code: 'INTERNAL_SERVER_ERROR'});
             expect(response.text).not.toContain(error.message);
+            expect(errorLog).toHaveBeenCalledTimes(1);
+            expect(errorLog).toHaveBeenCalledWith('Unexpected error while processing a request.');
+        });
+    });
+});
+
+// Integration tests for the email verification resend API using mocked services
+describe('Email verification resend API', () => {
+
+    const endpoint = '/api/auth/resend-verification';
+
+    // Example credentials used only for testing
+    const resendInput = {
+        username: 'Wonder_User',
+        password: 'ExamplePassword123!'
+    };
+
+    beforeEach(() => {
+        resendVerificationEmail.mockResolvedValue(undefined);
+    });
+
+    describe('Successful requests', () => {
+
+        it('should accept a valid resend request', async () => {
+            const response = await request(app).post(endpoint).send(resendInput);
+
+            expect(response.status).toBe(202);
+            expect(response.body).toEqual({code: 'VERIFICATION_RESEND_REQUEST_ACCEPTED'});
+            expect(resendVerificationEmail).toHaveBeenCalledTimes(1);
+            expect(resendVerificationEmail).toHaveBeenCalledWith(
+                'wonder_user', resendInput.password
+            );
+            expect(register).not.toHaveBeenCalled();
+            expect(verifyEmail).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('Request validation', () => {
+
+        const invalidInputs = [
+            {description: 'missing required fields', input: {}},
+            {description: 'a missing username', input: {...resendInput, username: undefined}},
+            {description: 'a missing password', input: {...resendInput, password: undefined}},
+            {description: 'an invalid username', input: {...resendInput, username: 'invalid username'}},
+            {description: 'an empty password', input: {...resendInput, password: ''}},
+            {description: 'an oversized password', input: {...resendInput, password: 'a'.repeat(1025)}},
+            {description: 'an unexpected email address', input: {...resendInput, email: 'student@example.com'}},
+            {description: 'an unexpected user identifier', input: {...resendInput, userId: 'example-user'}},
+            {description: 'an unauthorized role', input: {...resendInput, role: 'ADMIN'}}
+        ];
+
+        it.each(invalidInputs)('should reject a request containing $description', async ({input}) => {
+            const response = await request(app).post(endpoint).send(input);
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({code: 'INVALID_RESEND_INPUT'});
+            expect(resendVerificationEmail).not.toHaveBeenCalled();
+        });
+
+        it('should reject a request without a body', async () => {
+            const response = await request(app).post(endpoint);
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({code: 'INVALID_RESEND_INPUT'});
+            expect(resendVerificationEmail).not.toHaveBeenCalled();
+        });
+
+        // Resend requests must require an explicit POST request
+        it('should not resend a verification email through a GET request', async () => {
+            const response = await request(app).get(endpoint);
+
+            expect(response.status).toBe(404);
+            expect(resendVerificationEmail).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('Resend errors', () => {
+
+        it('should handle unexpected errors without exposing internal information', async () => {
+            const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+            const internalError = 'example-sensitive-error-details';
+
+            resendVerificationEmail.mockRejectedValueOnce(new Error(internalError));
+
+            const response = await request(app).post(endpoint).send(resendInput);
+
+            expect(response.status).toBe(500);
+            expect(response.body).toEqual({code: 'INTERNAL_SERVER_ERROR'});
+            expect(response.text).not.toContain(internalError);
+
             expect(errorLog).toHaveBeenCalledTimes(1);
             expect(errorLog).toHaveBeenCalledWith('Unexpected error while processing a request.');
         });

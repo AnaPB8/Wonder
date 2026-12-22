@@ -8,6 +8,7 @@ import {
 } from './email-verification-token.service.js';
 
 const MAX_TRANSACTION_ATTEMPTS = 3;
+const RESEND_COOLDOWN_MS = 60 * 1000; // 1 minute
 
 type EmailVerificationErrorCode =
     | 'VERIFICATION_NOT_AVAILABLE'
@@ -27,7 +28,8 @@ export class EmailVerificationService {
     constructor(private readonly prisma: PrismaClient) {}
 
     // Generates a new token and invalidates any previous token
-    async issueToken(userId: string): Promise<string> {
+    // The supplied password hash must belong to previously verified credentials
+    async issueToken(userId: string, expectedPasswordHash: string): Promise<string> {
 
         return this.runTransaction(async tx => {
 
@@ -35,16 +37,34 @@ export class EmailVerificationService {
                 where: {id: userId},
                 select: {
                     status: true,
-                    emailVerifiedAt: true
+                    emailVerifiedAt: true,
+                    passwordCredential: {
+                        select: {passwordHash: true}
+                    },
+                    emailVerificationToken: {
+                        select: {createdAt: true}
+                    }
                 }
             });
 
-            // Only pending accounts with unverified emails can receive tokens
-            if (!user || user.status !== 'PENDING_VERIFICATION' || user.emailVerifiedAt !== null) {
+            // Rechecks the account state and previously verified credentials
+            if (!user
+                || user.status !== 'PENDING_VERIFICATION'
+                || user.emailVerifiedAt !== null
+                || user.passwordCredential?.passwordHash !== expectedPasswordHash) {
                 throw new EmailVerificationError('VERIFICATION_NOT_AVAILABLE');
             }
 
-            const {token, tokenHash, createdAt, expiresAt} = generateEmailVerificationToken();
+            const now = new Date();
+            const previousToken = user.emailVerificationToken;
+
+            // Prevents consecutive token replacements within the cooldown period
+            if (previousToken
+                && now.getTime() - previousToken.createdAt.getTime() < RESEND_COOLDOWN_MS) {
+                throw new EmailVerificationError('VERIFICATION_NOT_AVAILABLE');
+            }
+
+            const {token, tokenHash, createdAt, expiresAt} = generateEmailVerificationToken(now);
 
             const tokenData = {
                 tokenHash: Uint8Array.from(tokenHash),
@@ -75,6 +95,7 @@ export class EmailVerificationService {
             if (error instanceof InvalidEmailVerificationTokenError) {
                 throw new EmailVerificationError('INVALID_VERIFICATION_REQUEST');
             }
+
             throw error;
         }
 

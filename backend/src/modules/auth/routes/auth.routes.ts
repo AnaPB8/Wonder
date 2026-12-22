@@ -1,13 +1,15 @@
 import {Router} from 'express';
 
-import {registerSchema, verifyEmailSchema} from '../schemas/auth.schema.js';
+import {registerSchema, verifyEmailSchema, resendVerificationSchema} from '../schemas/auth.schema.js';
 import {RegistrationError, type RegistrationService} from '../services/registration.service.js';
 import {EmailVerificationError, type EmailVerificationService} from '../services/email-verification.service.js';
+import {type EmailVerificationResendService} from '../services/email-verification-resend.service.js';
 
 // Creates the authentication routes with their required dependencies
 export function createAuthRouter(
     registrationService: Pick<RegistrationService, 'register'>,
-    emailVerificationService: Pick<EmailVerificationService, 'verifyEmail'>
+    emailVerificationService: Pick<EmailVerificationService, 'verifyEmail'>,
+    emailVerificationResendService: Pick<EmailVerificationResendService, 'resendVerificationEmail'>
 ): Router {
 
     const router = Router();
@@ -71,6 +73,24 @@ export function createAuthRouter(
         }
 
         res.status(200).json({code: 'EMAIL_VERIFIED'});
+    });
+
+    router.post('/resend-verification', async (req, res) => {
+
+        // Validates and normalizes the credentials
+        const result = resendVerificationSchema.safeParse(req.body);
+
+        if (!result.success) {
+            res.status(400).json({code: 'INVALID_RESEND_INPUT'});
+            return;
+        }
+
+        await emailVerificationResendService.resendVerificationEmail(
+            result.data.username, result.data.password
+        );
+
+        // Returns a generic response to reduce account enumeration
+        res.status(202).json({code: 'VERIFICATION_RESEND_REQUEST_ACCEPTED'});
     });
 
     return router;

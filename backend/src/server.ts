@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {randomBytes} from 'node:crypto';
 import {parse} from 'dotenv';
 
 import {createApp} from './app.js';
@@ -10,11 +11,13 @@ import {SmtpEmailProvider} from './shared/email/providers/smtp-email.provider.js
 import {RegistrationService} from './modules/auth/services/registration.service.js';
 import {EmailVerificationMailService} from './modules/auth/services/email-verification-mail.service.js';
 import {EmailVerificationService} from './modules/auth/services/email-verification.service.js';
+import {EmailVerificationResendService} from './modules/auth/services/email-verification-resend.service.js';
+import {hashPassword} from './modules/auth/services/password.service.js';
 
 const PORT = 3000;
 
 // Initializes the backend before accepting requests
-function startServer(): void {
+async function startServer(): Promise<void> {
 
     // Prevents the local key provider from being used in production
     if (process.env.NODE_ENV === 'production' || !process.argv.includes('--local-keys')) {
@@ -34,26 +37,38 @@ function startServer(): void {
     // Initializes the email delivery infrastructure
     const emailConfig = loadEmailConfig(environment);
     const emailProvider = new SmtpEmailProvider(emailConfig.smtp);
-    const verificationMail = new EmailVerificationMailService(
-        emailProvider, emailConfig.applicationUrl
-    );
+    const verificationMail = new EmailVerificationMailService(emailProvider, emailConfig.applicationUrl);
+
+    // Generates a dummy password hash to reduce timing differences
+    // when an account or its credentials do not exist
+    const dummyPasswordHash = await hashPassword(randomBytes(32).toString('base64url'));
 
     const prisma = createPrismaClient(environment);
 
     // Creates and injects the application dependencies
     const registrationService = new RegistrationService(prisma, security, verificationMail);
     const emailVerificationService = new EmailVerificationService(prisma);
-    const app = createApp(registrationService, emailVerificationService);
+    const emailVerificationResendService = new EmailVerificationResendService(
+        prisma,
+        security.envelopeEncryption,
+        emailVerificationService,
+        verificationMail,
+        dummyPasswordHash
+    );
+
+    const app = createApp(
+        registrationService,
+        emailVerificationService,
+        emailVerificationResendService
+    );
 
     app.listen(PORT, '127.0.0.1', () => {
         console.log(`Wonder API running on port ${PORT}`);
     });
 }
 
-try {
-    startServer();
-} catch {
+startServer().catch(() => {
     // Prevents sensitive configuration details from being exposed
     console.error('Unable to initialize the Wonder API.');
     process.exitCode = 1;
-}
+});

@@ -3,11 +3,13 @@ import express, {type Express, type ErrorRequestHandler} from 'express';
 import {createAuthRouter} from './modules/auth/routes/auth.routes.js';
 import {type RegistrationService} from './modules/auth/services/registration.service.js';
 import {type EmailVerificationService} from './modules/auth/services/email-verification.service.js';
+import {type EmailVerificationResendService} from './modules/auth/services/email-verification-resend.service.js';
 
 // Creates the Express application with its required dependencies
 export function createApp(
     registrationService: Pick<RegistrationService, 'register'>,
-    emailVerificationService: Pick<EmailVerificationService, 'verifyEmail'>
+    emailVerificationService: Pick<EmailVerificationService, 'verifyEmail'>,
+    emailVerificationResendService: Pick<EmailVerificationResendService, 'resendVerificationEmail'>
 ): Express {
 
     const app = express();
@@ -25,7 +27,11 @@ export function createApp(
         });
     });
 
-    app.use('/api/auth', createAuthRouter(registrationService, emailVerificationService));
+    app.use('/api/auth', createAuthRouter(
+        registrationService,
+        emailVerificationService,
+        emailVerificationResendService
+    ));
 
     app.use(errorHandler);
 
@@ -41,6 +47,7 @@ const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
     }
 
     if (typeof error === 'object' && error !== null && 'type' in error) {
+
         if (error.type === 'entity.parse.failed') {
             res.status(400).json({code: 'INVALID_JSON'});
             return;
@@ -58,6 +65,5 @@ const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
     }
 
     console.error('Unexpected error while processing a request.');
-
     res.status(500).json({code: 'INTERNAL_SERVER_ERROR'});
 };
