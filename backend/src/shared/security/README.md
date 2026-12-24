@@ -311,3 +311,16 @@ The automated tests provide evidence of expected component behaviour, but they d
 Potential security issues should be reported privately to the project maintainers.
 
 Secrets, personal data and exploitable vulnerability details must not be included in public issue reports whatsoever.
+
+## Rate Limiting
+
+Authentication endpoints use configurable rate limiting middleware
+to mitigate repeated and abusive requests.
+
+IP-based and identifier-based limits are applied where appropriate.
+Custom identifiers are hashed before being stored in the rate limiter.
+
+Requests exceeding the configured limits receive an HTTP 429 response.
+
+The current implementation uses in-memory counters. Production storage
+and trusted proxy configuration must be reviewed before deployment.

@@ -4,6 +4,7 @@ import {registerSchema, verifyEmailSchema, resendVerificationSchema} from '../sc
 import {RegistrationError, type RegistrationService} from '../services/registration.service.js';
 import {EmailVerificationError, type EmailVerificationService} from '../services/email-verification.service.js';
 import {type EmailVerificationResendService} from '../services/email-verification-resend.service.js';
+import {createAuthRateLimiters} from '../middleware/auth-rate-limit.middleware.js';
 
 // Creates the authentication routes with their required dependencies
 export function createAuthRouter(
@@ -13,8 +14,9 @@ export function createAuthRouter(
 ): Router {
 
     const router = Router();
+    const limiters = createAuthRateLimiters();
 
-    router.post('/register', async (req, res) => {
+    router.post('/register', limiters.registrationIp, async (req, res) => {
 
         // Validates and normalizes the registration input
         const result = registerSchema.safeParse(req.body);
@@ -46,7 +48,7 @@ export function createAuthRouter(
         res.status(202).json({code: 'REGISTRATION_REQUEST_ACCEPTED'});
     });
 
-    router.post('/verify-email', async (req, res) => {
+    router.post('/verify-email', limiters.verificationIp, limiters.verificationToken, async (req, res) => {
 
         // Validates the verification token and password before processing them
         const result = verifyEmailSchema.safeParse(req.body);
@@ -75,7 +77,7 @@ export function createAuthRouter(
         res.status(200).json({code: 'EMAIL_VERIFIED'});
     });
 
-    router.post('/resend-verification', async (req, res) => {
+    router.post('/resend-verification', limiters.resendIp, limiters.resendUsername, async (req, res) => {
 
         // Validates and normalizes the credentials
         const result = resendVerificationSchema.safeParse(req.body);
