@@ -76,6 +76,15 @@ ALTER TABLE "EmailVerificationToken"
   ADD CONSTRAINT email_verification_token_hash_length CHECK (octet_length("tokenHash") = 32),
   ADD CONSTRAINT email_verification_token_expiration_valid CHECK ("expiresAt" > "createdAt");
 
+-- Authentication sessions
+ALTER TABLE "AuthSession"
+  ADD CONSTRAINT auth_session_token_hash_length CHECK (octet_length("tokenHash") = 32),
+  ADD CONSTRAINT auth_session_expiration_valid CHECK ("expiresAt" > "createdAt"),
+  ADD CONSTRAINT auth_session_activity_valid CHECK (
+    "lastActivityAt" >= "createdAt"
+    AND "lastActivityAt" < "expiresAt"
+  );
+
 -- Classrooms
 ALTER TABLE "Classroom"
   ADD CONSTRAINT classroom_academic_year_format CHECK ("academicYear" ~ '^\d{4}/\d{4}$'); -- "2026/2027"

@@ -138,6 +138,7 @@ model User {
   gradeChanges           GradeHistory[]
   inventory              Inventory[]
   coinTransactions       CoinTransaction[]
+  authSessions           AuthSession[]
   auditEvents            AuditLog[]
   passwordCredential     PasswordCredential?
   emailVerificationToken EmailVerificationToken?
@@ -163,6 +164,21 @@ model EmailVerificationToken {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([expiresAt])
+}
+
+model AuthSession {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  tokenHash      Bytes    @unique
+  createdAt      DateTime @default(now())
+  lastActivityAt DateTime @default(now())
+  expiresAt      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([lastActivityAt])
 }
 
 model Classroom {
