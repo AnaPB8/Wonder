@@ -13,6 +13,9 @@ import {EmailVerificationMailService} from './modules/auth/services/email-verifi
 import {EmailVerificationService} from './modules/auth/services/email-verification.service.js';
 import {EmailVerificationResendService} from './modules/auth/services/email-verification-resend.service.js';
 import {hashPassword} from './modules/auth/services/password.service.js';
+import {SessionService} from './modules/auth/services/session.service.js';
+import {LoginService} from './modules/auth/services/login.service.js';
+import {SessionCookie} from './modules/auth/http/session-cookie.js';
 
 const PORT = 3000;
 
@@ -56,11 +59,18 @@ async function startServer(): Promise<void> {
         dummyPasswordHash
     );
 
-    const app = createApp(
+    const sessionService = new SessionService(prisma);
+    const loginService = new LoginService(prisma, sessionService, dummyPasswordHash);
+    const sessionCookie = new SessionCookie(emailConfig.applicationUrl, true);
+
+    const app = createApp({
         registrationService,
         emailVerificationService,
-        emailVerificationResendService
-    );
+        emailVerificationResendService,
+        loginService,
+        sessionService,
+        sessionCookie
+    }, emailConfig.applicationUrl);
 
     app.listen(PORT, '127.0.0.1', () => {
         console.log(`Wonder API running on port ${PORT}`);

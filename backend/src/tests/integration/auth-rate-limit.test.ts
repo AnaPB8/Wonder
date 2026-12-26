@@ -1,11 +1,9 @@
-import {describe, it, expect, vi, beforeEach} from 'vitest';
+import {describe, it, expect, beforeEach} from 'vitest';
 import {type Express} from 'express';
 import request from 'supertest';
 
 import {createApp} from '../../app.js';
-import {type RegistrationService} from '../../modules/auth/services/registration.service.js';
-import {type EmailVerificationService} from '../../modules/auth/services/email-verification.service.js';
-import {type EmailVerificationResendService} from '../../modules/auth/services/email-verification-resend.service.js';
+import {applicationUrl, createMockAuthDependencies} from './helpers/auth-app.js';
 
 // Integration tests for authentication rate limiting policies
 describe('Authentication rate limiting', () => {
@@ -39,9 +37,11 @@ describe('Authentication rate limiting', () => {
         locale: 'es' as const
     };
 
-    const register = vi.fn<RegistrationService['register']>();
-    const verifyEmail = vi.fn<EmailVerificationService['verifyEmail']>();
-    const resendVerificationEmail = vi.fn<EmailVerificationResendService['resendVerificationEmail']>();
+    const dependencies = createMockAuthDependencies();
+
+    const {register} = dependencies.registrationService;
+    const {verifyEmail} = dependencies.emailVerificationService;
+    const {resendVerificationEmail} = dependencies.emailVerificationResendService;
 
     let app: Express;
 
@@ -55,8 +55,15 @@ describe('Authentication rate limiting', () => {
         resendVerificationEmail.mockResolvedValue(undefined);
 
         // Creates independent rate limiters for each test
-        app = createApp({register}, {verifyEmail}, {resendVerificationEmail});
+        app = createApp(dependencies, applicationUrl);
     });
+
+    // Creates POST requests from the trusted application origin
+    function post(endpoint: string) {
+        return request(app)
+            .post(endpoint)
+            .set('Origin', applicationUrl);
+    }
 
     describe('IP-based rate limiting', () => {
 
@@ -82,14 +89,14 @@ describe('Authentication rate limiting', () => {
 
             // Invalid inputs must also count towards the IP limit
             for (let i = 0; i < IP_LIMIT; i++) {
-                const response = await request(app).post(endpoint).send({});
+                const response = await post(endpoint).send({});
 
                 expect(response.status).toBe(400);
                 expect(response.body).toEqual({code});
             }
 
             // Even a valid request must be blocked once the limit is reached
-            const response = await request(app).post(endpoint).send(input);
+            const response = await post(endpoint).send(input);
 
             expect(response.status).toBe(429);
             expect(response.body).toEqual({code: 'TOO_MANY_REQUESTS'});
@@ -101,19 +108,16 @@ describe('Authentication rate limiting', () => {
 
         it('should maintain independent IP limits for different endpoints', async () => {
             for (let i = 0; i < IP_LIMIT; i++) {
-                await request(app).post('/api/auth/register').send({});
+                await post('/api/auth/register').send({});
             }
 
-            const registrationResponse = await request(app)
-                .post('/api/auth/register')
+            const registrationResponse = await post('/api/auth/register')
                 .send(registrationInput);
 
-            const verificationResponse = await request(app)
-                .post('/api/auth/verify-email')
+            const verificationResponse = await post('/api/auth/verify-email')
                 .send(verificationInput);
 
-            const resendResponse = await request(app)
-                .post('/api/auth/resend-verification')
+            const resendResponse = await post('/api/auth/resend-verification')
                 .send(resendInput);
 
             expect(registrationResponse.status).toBe(429);
@@ -132,19 +136,19 @@ describe('Authentication rate limiting', () => {
             const endpoint = '/api/auth/verify-email';
 
             for (let i = 0; i < IDENTIFIER_LIMIT; i++) {
-                const response = await request(app).post(endpoint).send(verificationInput);
+                const response = await post(endpoint).send(verificationInput);
 
                 expect(response.status).toBe(200);
             }
 
-            const blockedResponse = await request(app).post(endpoint).send(verificationInput);
+            const blockedResponse = await post(endpoint).send(verificationInput);
 
             expect(blockedResponse.status).toBe(429);
             expect(blockedResponse.body).toEqual({code: 'TOO_MANY_REQUESTS'});
             expect(verifyEmail).toHaveBeenCalledTimes(IDENTIFIER_LIMIT);
 
             // A different token has an independent limit
-            const allowedResponse = await request(app).post(endpoint).send({
+            const allowedResponse = await post(endpoint).send({
                 ...verificationInput,
                 token: Buffer.alloc(32, 2).toString('base64url')
             });
@@ -166,7 +170,7 @@ describe('Authentication rate limiting', () => {
 
             // All equivalent usernames must share the same counter
             for (const username of usernames) {
-                const response = await request(app).post(endpoint).send({
+                const response = await post(endpoint).send({
                     ...resendInput,
                     username
                 });
@@ -174,14 +178,14 @@ describe('Authentication rate limiting', () => {
                 expect(response.status).toBe(202);
             }
 
-            const blockedResponse = await request(app).post(endpoint).send(resendInput);
+            const blockedResponse = await post(endpoint).send(resendInput);
 
             expect(blockedResponse.status).toBe(429);
             expect(blockedResponse.body).toEqual({code: 'TOO_MANY_REQUESTS'});
             expect(resendVerificationEmail).toHaveBeenCalledTimes(IDENTIFIER_LIMIT);
 
             // A different username has an independent limit
-            const allowedResponse = await request(app).post(endpoint).send({
+            const allowedResponse = await post(endpoint).send({
                 ...resendInput,
                 username: 'another_user'
             });
@@ -208,7 +212,7 @@ describe('Authentication rate limiting', () => {
         }) => {
 
             for (let i = 0; i <= IDENTIFIER_LIMIT; i++) {
-                const response = await request(app).post(endpoint).send({
+                const response = await post(endpoint).send({
                     ...input,
                     password: ''
                 });
@@ -220,12 +224,12 @@ describe('Authentication rate limiting', () => {
             expect(resendVerificationEmail).not.toHaveBeenCalled();
 
             for (let i = 0; i < IDENTIFIER_LIMIT; i++) {
-                const response = await request(app).post(endpoint).send(input);
+                const response = await post(endpoint).send(input);
 
                 expect(response.status).toBe(successStatus);
             }
 
-            const response = await request(app).post(endpoint).send(input);
+            const response = await post(endpoint).send(input);
 
             expect(response.status).toBe(429);
             expect(response.body).toEqual({code: 'TOO_MANY_REQUESTS'});

@@ -2,25 +2,11 @@ import {describe, it, expect} from 'vitest';
 import request from 'supertest';
 
 import {createApp} from '../../app.js';
+import {applicationUrl, createMockAuthDependencies} from './helpers/auth-app.js';
 
 // Creates the application without initializing external services
-const app = createApp(
-    {
-        register: async () => {
-            throw new Error('Registration should not be called');
-        }
-    },
-    {
-        verifyEmail: async () => {
-            throw new Error('Email verification should not be called');
-        }
-    },
-    {
-        resendVerificationEmail: async () => {
-            throw new Error('Email verification resend should not be called');
-        }
-    }
-);
+const dependencies = createMockAuthDependencies();
+const app = createApp(dependencies, applicationUrl);
 
 // Integration tests for the health endpoint
 describe('Health API', () => {
@@ -33,5 +19,12 @@ describe('Health API', () => {
             status: 'ok',
             application: 'Wonder API'
         });
+
+        expect(dependencies.registrationService.register).not.toHaveBeenCalled();
+        expect(dependencies.emailVerificationService.verifyEmail).not.toHaveBeenCalled();
+        expect(dependencies.emailVerificationResendService.resendVerificationEmail).not.toHaveBeenCalled();
+        expect(dependencies.loginService.login).not.toHaveBeenCalled();
+        expect(dependencies.sessionService.validateSession).not.toHaveBeenCalled();
+        expect(dependencies.sessionService.revokeSession).not.toHaveBeenCalled();
     });
 });

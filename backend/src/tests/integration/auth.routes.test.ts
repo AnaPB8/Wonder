@@ -1,28 +1,41 @@
 import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
+import {type Express} from 'express';
 import request from 'supertest';
 
 import {createApp} from '../../app.js';
-import {RegistrationError, type RegistrationService} from '../../modules/auth/services/registration.service.js';
-import {EmailVerificationError, type EmailVerificationService} from '../../modules/auth/services/email-verification.service.js';
-import {type EmailVerificationResendService} from '../../modules/auth/services/email-verification-resend.service.js';
+import {RegistrationError} from '../../modules/auth/services/registration.service.js';
+import {EmailVerificationError} from '../../modules/auth/services/email-verification.service.js';
+import {applicationUrl, createMockAuthDependencies} from './helpers/auth-app.js';
 
-// Injects mocked authentication services into the real Express application
-const register = vi.fn<RegistrationService['register']>();
-const verifyEmail = vi.fn<EmailVerificationService['verifyEmail']>();
-const resendVerificationEmail = vi.fn<EmailVerificationResendService['resendVerificationEmail']>();
-const app = createApp({register}, {verifyEmail}, {resendVerificationEmail});
+// Creates mocked authentication services for the real Express application
+const dependencies = createMockAuthDependencies();
 
-// Resets the mocked services before each test
+const {register} = dependencies.registrationService;
+const {verifyEmail} = dependencies.emailVerificationService;
+const {resendVerificationEmail} = dependencies.emailVerificationResendService;
+
+let app: Express;
+
+// Resets the mocked services and creates independent rate limiters before each test
 beforeEach(() => {
     register.mockReset();
     verifyEmail.mockReset();
     resendVerificationEmail.mockReset();
+
+    app = createApp(dependencies, applicationUrl);
 });
 
 // Restores the original implementations of spied functions
 afterEach(() => {
     vi.restoreAllMocks();
 });
+
+// Creates POST requests from the trusted application origin
+function post(endpoint: string) {
+    return request(app)
+        .post(endpoint)
+        .set('Origin', applicationUrl);
+}
 
 // Integration tests for the registration API using mocked services
 describe('Registration API', () => {
@@ -53,7 +66,7 @@ describe('Registration API', () => {
     describe('Successful registration', () => {
 
         it('should accept a valid registration request', async () => {
-            const response = await request(app).post(endpoint).send(registrationInput);
+            const response = await post(endpoint).send(registrationInput);
 
             expect(response.status).toBe(202);
             expect(response.body).toEqual({code: 'REGISTRATION_REQUEST_ACCEPTED'});
@@ -63,7 +76,7 @@ describe('Registration API', () => {
         });
 
         it('should pass validated and normalized data to the registration service', async () => {
-            const response = await request(app).post(endpoint).send(registrationInput);
+            const response = await post(endpoint).send(registrationInput);
 
             expect(response.status).toBe(202);
             expect(register).toHaveBeenCalledTimes(1);
@@ -90,7 +103,7 @@ describe('Registration API', () => {
         ];
 
         it.each(invalidInputs)('should reject a request containing $description', async ({input}) => {
-            const response = await request(app).post(endpoint).send(input);
+            const response = await post(endpoint).send(input);
 
             expect(response.status).toBe(400);
             expect(response.body).toEqual({code: 'INVALID_REGISTRATION_INPUT'});
@@ -98,7 +111,7 @@ describe('Registration API', () => {
         });
 
         it('should reject a request without a body', async () => {
-            const response = await request(app).post(endpoint);
+            const response = await post(endpoint);
 
             expect(response.status).toBe(400);
             expect(response.body).toEqual({code: 'INVALID_REGISTRATION_INPUT'});
@@ -111,7 +124,7 @@ describe('Registration API', () => {
         it('should reject registration with a nonexistent institution', async () => {
             register.mockRejectedValueOnce(new RegistrationError('INSTITUTION_NOT_FOUND'));
 
-            const response = await request(app).post(endpoint).send(registrationInput);
+            const response = await post(endpoint).send(registrationInput);
 
             expect(response.status).toBe(400);
             expect(response.body).toEqual({code: 'INVALID_REGISTRATION_INPUT'});
@@ -120,11 +133,11 @@ describe('Registration API', () => {
 
         // Checks that API responses do not reveal whether an account exists
         it('should return the same response for new and existing accounts', async () => {
-            const successfulResponse = await request(app).post(endpoint).send(registrationInput);
+            const successfulResponse = await post(endpoint).send(registrationInput);
 
             register.mockRejectedValueOnce(new RegistrationError('USER_ALREADY_EXISTS'));
 
-            const duplicateResponse = await request(app).post(endpoint).send(registrationInput);
+            const duplicateResponse = await post(endpoint).send(registrationInput);
 
             expect(successfulResponse.status).toBe(202);
             expect(duplicateResponse.status).toBe(successfulResponse.status);
@@ -138,7 +151,7 @@ describe('Registration API', () => {
 
             register.mockRejectedValueOnce(new Error(internalError));
 
-            const response = await request(app).post(endpoint).send(registrationInput);
+            const response = await post(endpoint).send(registrationInput);
 
             expect(response.status).toBe(500);
             expect(response.body).toEqual({code: 'INTERNAL_SERVER_ERROR'});
@@ -178,8 +191,7 @@ describe('Registration API', () => {
         it.each(invalidRequests)('should reject $description', async ({
             contentType, body, status, code
         }) => {
-            const response = await request(app)
-                .post(endpoint)
+            const response = await post(endpoint)
                 .set('Content-Type', contentType)
                 .send(body);
 
@@ -189,8 +201,7 @@ describe('Registration API', () => {
         });
 
         it('should reject an unsupported content encoding', async () => {
-            const response = await request(app)
-                .post(endpoint)
+            const response = await post(endpoint)
                 .set('Content-Type', 'application/json')
                 .set('Content-Encoding', 'unsupported')
                 .send(JSON.stringify(registrationInput));
@@ -220,7 +231,7 @@ describe('Email verification API', () => {
     describe('Successful verification', () => {
 
         it('should verify the email using the supplied token and password', async () => {
-            const response = await request(app).post(endpoint).send(verificationInput);
+            const response = await post(endpoint).send(verificationInput);
 
             expect(response.status).toBe(200);
             expect(response.body).toEqual({code: 'EMAIL_VERIFIED'});
@@ -247,7 +258,7 @@ describe('Email verification API', () => {
         ];
 
         it.each(invalidInputs)('should reject a request containing $description', async ({input}) => {
-            const response = await request(app).post(endpoint).send(input);
+            const response = await post(endpoint).send(input);
 
             expect(response.status).toBe(400);
             expect(response.body).toEqual({code: 'INVALID_VERIFICATION_REQUEST'});
@@ -255,7 +266,7 @@ describe('Email verification API', () => {
         });
 
         it('should reject a request without a body', async () => {
-            const response = await request(app).post(endpoint);
+            const response = await post(endpoint);
 
             expect(response.status).toBe(400);
             expect(response.body).toEqual({code: 'INVALID_VERIFICATION_REQUEST'});
@@ -278,7 +289,7 @@ describe('Email verification API', () => {
                 new EmailVerificationError('INVALID_VERIFICATION_REQUEST')
             );
 
-            const response = await request(app).post(endpoint).send(verificationInput);
+            const response = await post(endpoint).send(verificationInput);
 
             expect(response.status).toBe(400);
             expect(response.body).toEqual({code: 'INVALID_VERIFICATION_REQUEST'});
@@ -301,7 +312,7 @@ describe('Email verification API', () => {
 
             verifyEmail.mockRejectedValueOnce(error);
 
-            const response = await request(app).post(endpoint).send(verificationInput);
+            const response = await post(endpoint).send(verificationInput);
 
             expect(response.status).toBe(500);
             expect(response.body).toEqual({code: 'INTERNAL_SERVER_ERROR'});
@@ -330,7 +341,7 @@ describe('Email verification resend API', () => {
     describe('Successful requests', () => {
 
         it('should accept a valid resend request', async () => {
-            const response = await request(app).post(endpoint).send(resendInput);
+            const response = await post(endpoint).send(resendInput);
 
             expect(response.status).toBe(202);
             expect(response.body).toEqual({code: 'VERIFICATION_RESEND_REQUEST_ACCEPTED'});
@@ -358,7 +369,7 @@ describe('Email verification resend API', () => {
         ];
 
         it.each(invalidInputs)('should reject a request containing $description', async ({input}) => {
-            const response = await request(app).post(endpoint).send(input);
+            const response = await post(endpoint).send(input);
 
             expect(response.status).toBe(400);
             expect(response.body).toEqual({code: 'INVALID_RESEND_INPUT'});
@@ -366,7 +377,7 @@ describe('Email verification resend API', () => {
         });
 
         it('should reject a request without a body', async () => {
-            const response = await request(app).post(endpoint);
+            const response = await post(endpoint);
 
             expect(response.status).toBe(400);
             expect(response.body).toEqual({code: 'INVALID_RESEND_INPUT'});
@@ -390,12 +401,11 @@ describe('Email verification resend API', () => {
 
             resendVerificationEmail.mockRejectedValueOnce(new Error(internalError));
 
-            const response = await request(app).post(endpoint).send(resendInput);
+            const response = await post(endpoint).send(resendInput);
 
             expect(response.status).toBe(500);
             expect(response.body).toEqual({code: 'INTERNAL_SERVER_ERROR'});
             expect(response.text).not.toContain(internalError);
-
             expect(errorLog).toHaveBeenCalledTimes(1);
             expect(errorLog).toHaveBeenCalledWith('Unexpected error while processing a request.');
         });

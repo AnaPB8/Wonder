@@ -1,23 +1,27 @@
 import express, {type Express, type ErrorRequestHandler} from 'express';
 
-import {createAuthRouter} from './modules/auth/routes/auth.routes.js';
-import {type RegistrationService} from './modules/auth/services/registration.service.js';
-import {type EmailVerificationService} from './modules/auth/services/email-verification.service.js';
-import {type EmailVerificationResendService} from './modules/auth/services/email-verification-resend.service.js';
+import {createAuthRouter, type AuthRouterDependencies} from './modules/auth/routes/auth.routes.js';
+import {createOriginGuard} from './shared/middleware/origin.middleware.js';
 
 // Creates the Express application with its required dependencies
 export function createApp(
-    registrationService: Pick<RegistrationService, 'register'>,
-    emailVerificationService: Pick<EmailVerificationService, 'verifyEmail'>,
-    emailVerificationResendService: Pick<EmailVerificationResendService, 'resendVerificationEmail'>
+    dependencies: AuthRouterDependencies,
+    applicationUrl: string
 ): Express {
 
     const app = express();
 
-    // Prevents exposing the Express framework in response headers
     app.disable('x-powered-by');
 
-    // Limits the size of incoming JSON request bodies
+    // Prevents API responses from being stored in HTTP caches
+    app.use('/api', (_req, res, next) => {
+        res.set('Cache-Control', 'no-store');
+        next();
+    });
+
+    // Rejects state-changing API requests from untrusted origins
+    app.use('/api', createOriginGuard(applicationUrl));
+
     app.use(express.json({limit: '16kb'}));
 
     app.get('/api/health', (_req, res) => {
@@ -27,18 +31,14 @@ export function createApp(
         });
     });
 
-    app.use('/api/auth', createAuthRouter(
-        registrationService,
-        emailVerificationService,
-        emailVerificationResendService
-    ));
+    app.use('/api/auth', createAuthRouter(dependencies));
 
     app.use(errorHandler);
 
     return app;
 }
 
-// Handles errors without exposing sensitive internal information
+// Handles request errors without exposing internal information
 const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
 
     if (res.headersSent) {
@@ -47,7 +47,6 @@ const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
     }
 
     if (typeof error === 'object' && error !== null && 'type' in error) {
-
         if (error.type === 'entity.parse.failed') {
             res.status(400).json({code: 'INVALID_JSON'});
             return;
@@ -58,12 +57,14 @@ const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
             return;
         }
 
-        if (error.type === 'charset.unsupported' || error.type === 'encoding.unsupported') {
+        if (error.type === 'charset.unsupported'
+            || error.type === 'encoding.unsupported') {
             res.status(415).json({code: 'UNSUPPORTED_REQUEST_FORMAT'});
             return;
         }
     }
 
     console.error('Unexpected error while processing a request.');
+
     res.status(500).json({code: 'INTERNAL_SERVER_ERROR'});
 };

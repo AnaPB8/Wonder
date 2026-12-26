@@ -1,20 +1,39 @@
 import {Router} from 'express';
 
-import {registerSchema, verifyEmailSchema, resendVerificationSchema} from '../schemas/auth.schema.js';
+import {registerSchema, verifyEmailSchema, resendVerificationSchema, loginSchema} from '../schemas/auth.schema.js';
 import {RegistrationError, type RegistrationService} from '../services/registration.service.js';
 import {EmailVerificationError, type EmailVerificationService} from '../services/email-verification.service.js';
 import {type EmailVerificationResendService} from '../services/email-verification-resend.service.js';
+import {LoginError, type LoginService} from '../services/login.service.js';
+import {type SessionService} from '../services/session.service.js';
+import {type SessionCookie} from '../http/session-cookie.js';
 import {createAuthRateLimiters} from '../middleware/auth-rate-limit.middleware.js';
+import {createRequireSession} from '../middleware/auth-session.middleware.js';
+
+export interface AuthRouterDependencies {
+    readonly registrationService: Pick<RegistrationService, 'register'>;
+    readonly emailVerificationService: Pick<EmailVerificationService, 'verifyEmail'>;
+    readonly emailVerificationResendService: Pick<EmailVerificationResendService, 'resendVerificationEmail'>;
+    readonly loginService: Pick<LoginService, 'login'>;
+    readonly sessionService: Pick<SessionService, 'validateSession' | 'revokeSession'>;
+    readonly sessionCookie: SessionCookie;
+}
 
 // Creates the authentication routes with their required dependencies
-export function createAuthRouter(
-    registrationService: Pick<RegistrationService, 'register'>,
-    emailVerificationService: Pick<EmailVerificationService, 'verifyEmail'>,
-    emailVerificationResendService: Pick<EmailVerificationResendService, 'resendVerificationEmail'>
-): Router {
+export function createAuthRouter(dependencies: AuthRouterDependencies): Router {
+
+    const {
+        registrationService,
+        emailVerificationService,
+        emailVerificationResendService,
+        loginService,
+        sessionService,
+        sessionCookie
+    } = dependencies;
 
     const router = Router();
     const limiters = createAuthRateLimiters();
+    const requireSession = createRequireSession(sessionService, sessionCookie);
 
     router.post('/register', limiters.registrationIp, async (req, res) => {
 
@@ -63,14 +82,12 @@ export function createAuthRouter(
                 result.data.token, result.data.password
             );
         } catch (error) {
-            // Expected verification failures return a generic response
             if (error instanceof EmailVerificationError
                 && error.code === 'INVALID_VERIFICATION_REQUEST') {
                 res.status(400).json({code: 'INVALID_VERIFICATION_REQUEST'});
                 return;
             }
 
-            // Unexpected errors are handled by the global error handler
             throw error;
         }
 
@@ -93,6 +110,73 @@ export function createAuthRouter(
 
         // Returns a generic response to reduce account enumeration
         res.status(202).json({code: 'VERIFICATION_RESEND_REQUEST_ACCEPTED'});
+    });
+
+    router.post('/login', limiters.loginIp, limiters.loginUsername, async (req, res) => {
+
+        // Validates and normalizes the login credentials
+        const result = loginSchema.safeParse(req.body);
+
+        if (!result.success) {
+            res.status(400).json({code: 'INVALID_LOGIN_INPUT'});
+            return;
+        }
+
+        try {
+            const session = await loginService.login(result.data);
+
+            // Revokes the previous session associated with this browser
+            const previousToken = sessionCookie.read(req);
+
+            if (previousToken !== null) {
+                await sessionService.revokeSession(previousToken);
+            }
+
+            // Sends the session token exclusively through the authentication cookie
+            sessionCookie.set(res, session.token, session.expiresAt);
+
+            res.status(200).json({
+                code: 'LOGIN_SUCCESSFUL',
+                user: session.user
+            });
+        } catch (error) {
+            if (error instanceof LoginError) {
+                if (error.code === 'INVALID_CREDENTIALS') {
+                    res.status(401).json({code: 'INVALID_CREDENTIALS'});
+                    return;
+                }
+
+                if (error.code === 'EMAIL_VERIFICATION_REQUIRED') {
+                    res.status(403).json({code: 'EMAIL_VERIFICATION_REQUIRED'});
+                    return;
+                }
+            }
+
+            throw error;
+        }
+    });
+
+    router.post('/logout', async (req, res) => {
+
+        const token = sessionCookie.read(req);
+
+        // Revokes the server-side session before clearing the cookie
+        if (token !== null) {
+            await sessionService.revokeSession(token);
+        }
+
+        sessionCookie.clear(res);
+
+        res.status(204).end();
+    });
+
+    router.get('/session', requireSession, (_req, res) => {
+
+        // Returns authenticated user information without session credentials
+        res.status(200).json({
+            code: 'SESSION_VALID',
+            user: res.locals.sessionPrincipal
+        });
     });
 
     return router;
