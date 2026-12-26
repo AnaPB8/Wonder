@@ -5,10 +5,7 @@ import request from 'supertest';
 import {createApp} from '../../app.js';
 import {LoginError} from '../../modules/auth/services/login.service.js';
 import {type SessionPrincipal} from '../../modules/auth/services/session.service.js';
-import {
-    createRequireSession,
-    requireFullAccess
-} from '../../modules/auth/middleware/auth-session.middleware.js';
+import {createRequireSession} from '../../modules/auth/middleware/auth-session.middleware.js';
 import {applicationUrl, createMockAuthDependencies} from './helpers/auth-app.js';
 
 // Integration tests for authentication sessions using mocked services
@@ -34,8 +31,7 @@ describe('Authentication session API', () => {
         userId: '11111111-1111-4111-8111-111111111111',
         username: 'wonder_user',
         institutionId: '22222222-2222-4222-8222-222222222222',
-        locale: 'es',
-        access: 'FULL'
+        locale: 'es'
     };
 
     const expiresAt = new Date('2030-01-01T12:00:00.000Z');
@@ -62,6 +58,7 @@ describe('Authentication session API', () => {
         vi.restoreAllMocks();
     });
 
+    // Creates POST requests from the trusted application origin
     function post(endpoint: string) {
         return request(app)
             .post(endpoint)
@@ -70,29 +67,18 @@ describe('Authentication session API', () => {
 
     describe('Successful login', () => {
 
-        it.each(['FULL', 'RESTRICTED'] as const)(
-            'should authenticate a user with %s access',
-            async access => {
-                const principal: SessionPrincipal = {...user, access};
+        it('should authenticate a user with valid credentials', async () => {
+            const response = await post(loginEndpoint).send(credentials);
 
-                dependencies.loginService.login.mockResolvedValueOnce({
-                    token,
-                    expiresAt,
-                    user: principal
-                });
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({
+                code: 'LOGIN_SUCCESSFUL',
+                user
+            });
 
-                const response = await post(loginEndpoint).send(credentials);
-
-                expect(response.status).toBe(200);
-                expect(response.body).toEqual({
-                    code: 'LOGIN_SUCCESSFUL',
-                    user: principal
-                });
-
-                expect(response.text).not.toContain(token);
-                expect(response.headers['cache-control']).toBe('no-store');
-            }
-        );
+            expect(response.text).not.toContain(token);
+            expect(response.headers['cache-control']).toBe('no-store');
+        });
 
         it('should pass normalized credentials to the login service', async () => {
             const response = await post(loginEndpoint).send(credentials);
@@ -197,31 +183,22 @@ describe('Authentication session API', () => {
 
     describe('Session retrieval', () => {
 
-        it.each(['FULL', 'RESTRICTED'] as const)(
-            'should retrieve a valid session with %s access',
-            async access => {
-                const principal: SessionPrincipal = {...user, access};
+        it('should retrieve a valid authentication session', async () => {
+            const response = await request(app)
+                .get(sessionEndpoint)
+                .set('Cookie', cookie);
 
-                dependencies.sessionService.validateSession.mockResolvedValueOnce(
-                    principal
-                );
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({
+                code: 'SESSION_VALID',
+                user
+            });
 
-                const response = await request(app)
-                    .get(sessionEndpoint)
-                    .set('Cookie', cookie);
-
-                expect(response.status).toBe(200);
-                expect(response.body).toEqual({
-                    code: 'SESSION_VALID',
-                    user: principal
-                });
-
-                expect(response.text).not.toContain(token);
-                expect(response.headers['cache-control']).toBe('no-store');
-                expect(dependencies.sessionService.validateSession)
-                    .toHaveBeenCalledWith(token);
-            }
-        );
+            expect(response.text).not.toContain(token);
+            expect(response.headers['cache-control']).toBe('no-store');
+            expect(dependencies.sessionService.validateSession)
+                .toHaveBeenCalledWith(token);
+        });
 
         it('should reject a request without an authentication cookie', async () => {
             const response = await request(app).get(sessionEndpoint);
@@ -384,7 +361,7 @@ describe('Authentication session API', () => {
         });
     });
 
-    describe('Full access authorization', () => {
+    describe('Protected routes', () => {
 
         const endpoint = '/protected';
 
@@ -397,7 +374,6 @@ describe('Authentication session API', () => {
                     dependencies.sessionService,
                     dependencies.sessionCookie
                 ),
-                requireFullAccess,
                 (_req, res) => {
                     res.status(200).json({code: 'ACCESS_GRANTED'});
                 }
@@ -406,7 +382,7 @@ describe('Authentication session API', () => {
             return protectedApp;
         }
 
-        it('should allow authenticated users with full access', async () => {
+        it('should allow authenticated users', async () => {
             const response = await request(createProtectedApp())
                 .get(endpoint)
                 .set('Cookie', cookie);
@@ -415,35 +391,20 @@ describe('Authentication session API', () => {
             expect(response.body).toEqual({code: 'ACCESS_GRANTED'});
         });
 
-        it('should reject authenticated users with restricted access', async () => {
-            dependencies.sessionService.validateSession.mockResolvedValueOnce({
-                ...user,
-                access: 'RESTRICTED'
-            });
-
-            const response = await request(createProtectedApp())
-                .get(endpoint)
-                .set('Cookie', cookie);
-
-            expect(response.status).toBe(403);
-            expect(response.body).toEqual({code: 'FULL_ACCESS_REQUIRED'});
-        });
-
         it('should reject unauthenticated users', async () => {
-            const response = await request(createProtectedApp()).get(endpoint);
+            const response = await request(createProtectedApp())
+                .get(endpoint);
 
             expect(response.status).toBe(401);
             expect(response.body).toEqual({code: 'AUTHENTICATION_REQUIRED'});
         });
 
-        it('should reject requests without an authenticated principal', async () => {
-            const protectedApp = express();
+        it('should reject users with invalid sessions', async () => {
+            dependencies.sessionService.validateSession.mockResolvedValueOnce(null);
 
-            protectedApp.get(endpoint, requireFullAccess, (_req, res) => {
-                res.status(200).end();
-            });
-
-            const response = await request(protectedApp).get(endpoint);
+            const response = await request(createProtectedApp())
+                .get(endpoint)
+                .set('Cookie', cookie);
 
             expect(response.status).toBe(401);
             expect(response.body).toEqual({code: 'AUTHENTICATION_REQUIRED'});

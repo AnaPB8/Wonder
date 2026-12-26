@@ -28,14 +28,12 @@ describe('Session service', () => {
         institutionId,
         locale: 'es',
         status: 'ACTIVE',
-        emailVerifiedAt: now,
-        institutionVerifiedAt: now
+        emailVerifiedAt: now
     };
 
     const pendingUser = {
         ...activeUser,
-        status: 'PENDING_VERIFICATION',
-        institutionVerifiedAt: null
+        status: 'PENDING_VERIFICATION'
     };
 
     const registeredUser = {
@@ -63,8 +61,7 @@ describe('Session service', () => {
         institutionId: true,
         locale: true,
         status: true,
-        emailVerifiedAt: true,
-        institutionVerifiedAt: true
+        emailVerifiedAt: true
     };
 
     // Mocked database operations executed within a transaction
@@ -112,22 +109,12 @@ describe('Session service', () => {
 
     describe('Session creation', () => {
 
-        const availableUsers = [
-            {description: 'an active account', user: activeUser, access: 'FULL'},
-            {description: 'a pending account with a verified email', user: pendingUser, access: 'RESTRICTED'}
-        ];
-
-        it.each(availableUsers)('should create a session for $description', async ({user, access}) => {
-            tx.user.findUnique.mockResolvedValueOnce({
-                ...user,
-                passwordCredential: {passwordHash}
-            });
-
+        it('should create a session for an active account with a verified email', async () => {
             const result = await service.createSession(userId, passwordHash);
 
             expect(result.token).toHaveLength(43);
             expect(result.expiresAt).toEqual(expiresAt);
-            expect(result.user).toEqual({...expectedPrincipal, access});
+            expect(result.user).toEqual(expectedPrincipal);
 
             expect(tx.user.findUnique).toHaveBeenCalledWith({
                 where: {id: userId},
@@ -182,8 +169,12 @@ describe('Session service', () => {
             {description: 'a suspended account', user: {...registeredUser, status: 'SUSPENDED'}},
             {description: 'a deactivated account', user: {...registeredUser, status: 'DEACTIVATED'}},
             {
-                description: 'an active account without institutional verification',
-                user: {...registeredUser, institutionVerifiedAt: null}
+                description: 'a pending account with a verified email',
+                user: {...pendingUser, passwordCredential: {passwordHash}}
+            },
+            {
+                description: 'an active account with an unverified email',
+                user: {...registeredUser, emailVerifiedAt: null}
             }
         ];
 
@@ -199,19 +190,9 @@ describe('Session service', () => {
 
     describe('Session validation', () => {
 
-        const availableUsers = [
-            {description: 'an active account', user: activeUser, access: 'FULL'},
-            {description: 'a pending account with a verified email', user: pendingUser, access: 'RESTRICTED'}
-        ];
-
-        it.each(availableUsers)('should validate a session belonging to $description', async ({user, access}) => {
-            tx.authSession.findUnique.mockResolvedValueOnce({
-                ...validSession,
-                user
-            });
-
+        it('should validate a session belonging to an active account with a verified email', async () => {
             await expect(service.validateSession(token))
-                .resolves.toEqual({...expectedPrincipal, access});
+                .resolves.toEqual(expectedPrincipal);
 
             expect(tx.authSession.findUnique).toHaveBeenCalledWith({
                 where: {tokenHash},
@@ -265,8 +246,12 @@ describe('Session service', () => {
                 session: {...validSession, user: {...activeUser, status: 'DEACTIVATED'}}
             },
             {
-                description: 'an active account without institutional verification',
-                session: {...validSession, user: {...activeUser, institutionVerifiedAt: null}}
+                description: 'a pending account with a verified email',
+                session: {...validSession, user: pendingUser}
+            },
+            {
+                description: 'a pending account with an unverified email',
+                session: {...validSession, user: {...pendingUser, emailVerifiedAt: null}}
             }
         ];
 
@@ -286,7 +271,7 @@ describe('Session service', () => {
             });
 
             await expect(service.validateSession(token))
-                .resolves.toEqual({...expectedPrincipal, access: 'FULL'});
+                .resolves.toEqual(expectedPrincipal);
 
             expect(tx.authSession.update).toHaveBeenCalledTimes(1);
         });
@@ -312,7 +297,7 @@ describe('Session service', () => {
             });
 
             await expect(service.validateSession(token))
-                .resolves.toEqual({...expectedPrincipal, access: 'FULL'});
+                .resolves.toEqual(expectedPrincipal);
 
             expect(tx.authSession.update).not.toHaveBeenCalled();
         });
@@ -360,7 +345,7 @@ describe('Session service', () => {
             prisma.$transaction.mockRejectedValueOnce(conflict);
 
             await expect(service.validateSession(token))
-                .resolves.toEqual({...expectedPrincipal, access: 'FULL'});
+                .resolves.toEqual(expectedPrincipal);
 
             expect(prisma.$transaction).toHaveBeenCalledTimes(2);
             expect(tx.authSession.update).toHaveBeenCalledTimes(1);

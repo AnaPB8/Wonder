@@ -224,7 +224,7 @@ describe('Email verification service', () => {
 
     describe('Successful email verification', () => {
 
-        it('should verify the password and request atomic email verification', async () => {
+        it('should activate the account and consume the verification token atomically', async () => {
             await service.verifyEmail(token, password);
 
             expect(prisma.emailVerificationToken.findUnique).toHaveBeenCalledTimes(1);
@@ -244,7 +244,10 @@ describe('Email verification service', () => {
                         is: {passwordHash}
                     }
                 },
-                data: {emailVerifiedAt: now}
+                data: {
+                    emailVerifiedAt: now,
+                    status: 'ACTIVE'
+                }
             });
 
             expect(tx.emailVerificationToken.deleteMany).toHaveBeenCalledWith({

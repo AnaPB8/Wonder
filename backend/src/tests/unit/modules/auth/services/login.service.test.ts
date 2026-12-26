@@ -53,8 +53,7 @@ describe('Login service', () => {
             userId,
             username: input.username,
             institutionId,
-            locale: 'es',
-            access: 'FULL'
+            locale: 'es'
         }
     };
 
@@ -92,22 +91,8 @@ describe('Login service', () => {
 
     describe('Successful authentication', () => {
 
-        const availableUsers = [
-            {description: 'an active account', user: activeUser, access: 'FULL'},
-            {description: 'a pending account with a verified email', user: pendingUser, access: 'RESTRICTED'}
-        ] as const;
-
-        it.each(availableUsers)('should authenticate $description', async ({user, access}) => {
-            prisma.user.findUnique.mockResolvedValueOnce(user);
-
-            const session = {
-                ...createdSession,
-                user: {...createdSession.user, access}
-            };
-
-            sessionService.createSession.mockResolvedValueOnce(session);
-
-            await expect(service.login(input)).resolves.toEqual(session);
+        it('should authenticate an active account with a verified email', async () => {
+            await expect(service.login(input)).resolves.toEqual(createdSession);
 
             expect(prisma.user.findUnique).toHaveBeenCalledWith({
                 where: {username: input.username},
@@ -181,6 +166,20 @@ describe('Login service', () => {
                 ...activeUser,
                 status
             });
+
+            await expect(service.login(input)).rejects.toMatchObject(invalidCredentials);
+
+            expect(verifyPasswordMock).toHaveBeenCalledWith(input.password, passwordHash);
+            expect(sessionService.createSession).not.toHaveBeenCalled();
+        });
+
+        const inconsistentAccounts = [
+            {description: 'a pending account with a verified email', user: pendingUser},
+            {description: 'an active account with an unverified email', user: {...activeUser, emailVerifiedAt: null}}
+        ];
+
+        it.each(inconsistentAccounts)('should reject $description', async ({user}) => {
+            prisma.user.findUnique.mockResolvedValueOnce(user);
 
             await expect(service.login(input)).rejects.toMatchObject(invalidCredentials);
 

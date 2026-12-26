@@ -1,7 +1,10 @@
 import {type RequestHandler} from 'express';
 
 import {type SessionCookie} from '../http/session-cookie.js';
-import {type SessionPrincipal, type SessionService} from '../services/session.service.js';
+import {
+    type SessionPrincipal,
+    type SessionService
+} from '../services/session.service.js';
 
 declare module 'express-serve-static-core' {
 
@@ -40,21 +43,3 @@ export function createRequireSession(
         next();
     };
 }
-
-// Requires an authenticated account with full access
-export const requireFullAccess: RequestHandler = (_req, res, next) => {
-
-    const principal = res.locals.sessionPrincipal;
-
-    if (!principal) {
-        res.status(401).json({code: 'AUTHENTICATION_REQUIRED'});
-        return;
-    }
-
-    if (principal.access !== 'FULL') {
-        res.status(403).json({code: 'FULL_ACCESS_REQUIRED'});
-        return;
-    }
-
-    next();
-};

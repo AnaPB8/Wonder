@@ -263,11 +263,11 @@ describe('registerSchema', () => {
         it.each([
             { field: 'id', value: validRegisterInput.institutionId },
             { field: 'role', value: 'ADMIN' },
+            { field: 'role', value: 'TEACHER' },
             { field: 'roles', value: ['ADMIN'] },
             { field: 'status', value: 'ACTIVE' },
             { field: 'coins', value: 999999 },
             { field: 'emailVerifiedAt', value: new Date() },
-            { field: 'institutionVerifiedAt', value: new Date() },
             { field: 'passwordHash', value: 'fake-hash' },
             { field: 'emailEnc', value: 'fake-encrypted-email' },
             { field: 'emailHash', value: 'fake-hash' },
@@ -471,8 +471,7 @@ describe('verifyEmailSchema', () => {
             { field: 'email', value: validRegisterInput.email },
             { field: 'username', value: validRegisterInput.username },
             { field: 'status', value: 'ACTIVE' },
-            { field: 'emailVerifiedAt', value: new Date() },
-            { field: 'institutionVerifiedAt', value: new Date() }
+            { field: 'emailVerifiedAt', value: new Date() }
         ])('should reject unexpected field: $field', ({ field, value }) => {
             expect(verifyEmailSchema.safeParse({
                 ...validInput, [field]: value

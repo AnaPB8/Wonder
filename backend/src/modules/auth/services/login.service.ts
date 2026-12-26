@@ -2,7 +2,11 @@ import {type PrismaClient} from '../../../generated/prisma/client.js';
 
 import {type LoginInput} from '../schemas/auth.schema.js';
 import {verifyPassword} from './password.service.js';
-import {SessionUnavailableError, type SessionService, type CreatedSession} from './session.service.js';
+import {
+    SessionUnavailableError,
+    type SessionService,
+    type CreatedSession
+} from './session.service.js';
 
 type LoginErrorCode =
     | 'INVALID_CREDENTIALS'
@@ -25,7 +29,7 @@ export class LoginService {
         private readonly dummyPasswordHash: string
     ) {}
 
-    // Verifies the supplied credentials and creates an authentication session
+    // Validates credentials and creates a session for an active account
     async login(input: LoginInput): Promise<CreatedSession> {
 
         const user = await this.prisma.user.findUnique({
@@ -42,7 +46,7 @@ export class LoginService {
 
         const passwordHash = user?.passwordCredential?.passwordHash;
 
-        // Performs password verification even when the account does not exist
+        // Performs password verification even when credentials are unavailable
         const validPassword = await verifyPassword(
             input.password, passwordHash ?? this.dummyPasswordHash
         );
@@ -51,18 +55,18 @@ export class LoginService {
             throw new LoginError('INVALID_CREDENTIALS');
         }
 
-        // Rejects suspended and deactivated accounts
-        if (user.status !== 'ACTIVE' && user.status !== 'PENDING_VERIFICATION') {
-            throw new LoginError('INVALID_CREDENTIALS');
-        }
-
-        // Reveals the verification requirement only after credential verification
-        if (user.status === 'PENDING_VERIFICATION' && user.emailVerifiedAt === null) {
+        // Reveals the verification requirement only after successful password verification
+        if (user.status === 'PENDING_VERIFICATION'
+            && user.emailVerifiedAt === null) {
             throw new LoginError('EMAIL_VERIFICATION_REQUIRED');
         }
 
+        // Only active accounts with verified emails can authenticate
+        if (user.status !== 'ACTIVE' || user.emailVerifiedAt === null) {
+            throw new LoginError('INVALID_CREDENTIALS');
+        }
+
         try {
-            // Rechecks the account state and credentials during session creation
             return await this.sessionService.createSession(user.id, passwordHash);
         } catch (error) {
             if (error instanceof SessionUnavailableError) {

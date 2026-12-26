@@ -112,7 +112,6 @@ model User {
   username                    String     @unique
   status                      UserStatus @default(PENDING_VERIFICATION)
   emailVerifiedAt             DateTime?
-  institutionVerifiedAt       DateTime?
   coins                       Int        @default(0)
   emailEnc                    Bytes
   emailHash                   Bytes

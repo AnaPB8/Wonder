@@ -65,10 +65,11 @@ ALTER TABLE "User"
   ),
   ADD CONSTRAINT user_active_verification_consistent CHECK (
     "status" <> 'ACTIVE'
-    OR (
-      "emailVerifiedAt" IS NOT NULL
-      AND "institutionVerifiedAt" IS NOT NULL
-    )
+    OR "emailVerifiedAt" IS NOT NULL
+  ),
+  ADD CONSTRAINT user_pending_verification_consistent CHECK (
+    "status" <> 'PENDING_VERIFICATION'
+    OR "emailVerifiedAt" IS NULL
   );
 
 -- Email verification tokens

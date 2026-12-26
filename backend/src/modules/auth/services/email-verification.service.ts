@@ -146,7 +146,10 @@ export class EmailVerificationService {
                         is: {passwordHash}
                     }
                 },
-                data: {emailVerifiedAt: now}
+                data: {
+                    emailVerifiedAt: now,
+                    status: 'ACTIVE'
+                }
             });
 
             if (updated.count !== 1) {
@@ -168,7 +171,7 @@ export class EmailVerificationService {
         });
     }
 
-    // Retries transactions affected by concurrent database operations
+    // Activates the account and consumes the verification token atomically
     private async runTransaction<T>(
         operation: (tx: Prisma.TransactionClient) => Promise<T>,
         attempt = 1

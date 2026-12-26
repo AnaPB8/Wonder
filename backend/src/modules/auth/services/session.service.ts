@@ -9,15 +9,13 @@ import {
 
 const MAX_TRANSACTION_ATTEMPTS = 3;
 
-// User information required for session validation
 const SESSION_USER_SELECT = {
     id: true,
     username: true,
     institutionId: true,
     locale: true,
     status: true,
-    emailVerifiedAt: true,
-    institutionVerifiedAt: true
+    emailVerifiedAt: true
 } satisfies Prisma.UserSelect;
 
 type SessionUser = Prisma.UserGetPayload<{select: typeof SESSION_USER_SELECT}>;
@@ -27,7 +25,6 @@ export interface SessionPrincipal {
     readonly username: string;
     readonly institutionId: string;
     readonly locale: 'es' | 'en';
-    readonly access: 'RESTRICTED' | 'FULL';
 }
 
 export interface CreatedSession {
@@ -36,7 +33,7 @@ export interface CreatedSession {
     readonly user: SessionPrincipal;
 }
 
-// Represents an unavailable authentication session
+// Represents a session that cannot be created
 export class SessionUnavailableError extends Error {
 
     constructor() {
@@ -50,8 +47,11 @@ export class SessionService {
 
     constructor(private readonly prisma: PrismaClient) {}
 
-    // Creates a session after successful credential verification
-    async createSession(userId: string, expectedPasswordHash: string): Promise<CreatedSession> {
+    // Creates a session after rechecking the account state and credentials
+    async createSession(
+        userId: string,
+        expectedPasswordHash: string
+    ): Promise<CreatedSession> {
 
         return this.runTransaction(async tx => {
 
@@ -65,7 +65,6 @@ export class SessionService {
                 }
             });
 
-            // Rechecks the credentials before creating the session
             if (!user || user.passwordCredential?.passwordHash !== expectedPasswordHash) {
                 throw new SessionUnavailableError();
             }
@@ -76,9 +75,11 @@ export class SessionService {
                 throw new SessionUnavailableError();
             }
 
-            const {token, tokenHash, createdAt, lastActivityAt, expiresAt} = generateSessionToken();
+            const {
+                token, tokenHash, createdAt, lastActivityAt, expiresAt
+            } = generateSessionToken();
 
-            // Persists only the token hash
+            // Stores only the token hash and session timestamps
             await tx.authSession.create({
                 data: {
                     userId,
@@ -98,7 +99,7 @@ export class SessionService {
         });
     }
 
-    // Validates a session and updates its last activity timestamp
+    // Validates the session and updates its last activity timestamp
     async validateSession(token: string): Promise<SessionPrincipal | null> {
 
         const tokenHash = getTokenHash(token);
@@ -123,21 +124,20 @@ export class SessionService {
 
             const now = new Date();
 
-            // Enforces absolute and inactivity timeouts
+            // Enforces absolute expiration and inactivity limits
             if (!session
                 || session.expiresAt.getTime() <= now.getTime()
                 || now.getTime() - session.lastActivityAt.getTime() >= SESSION_IDLE_TIMEOUT_MS) {
                 return null;
             }
 
-            // Rechecks the current account status and access level
+            // Rechecks the current account state
             const principal = getSessionPrincipal(session.user);
 
             if (!principal) {
                 return null;
             }
 
-            // Prevents the last activity timestamp from moving backwards
             if (now.getTime() > session.lastActivityAt.getTime()) {
                 await tx.authSession.update({
                     where: {id: session.id},
@@ -150,7 +150,7 @@ export class SessionService {
         });
     }
 
-    // Revokes a session without revealing whether it exists
+    // Revokes the session associated with the supplied token
     async revokeSession(token: string): Promise<void> {
 
         const tokenHash = getTokenHash(token);
@@ -186,18 +186,10 @@ export class SessionService {
     }
 }
 
-// Determines the access level from the current account state
+// Builds the authenticated user representation for an eligible account
 function getSessionPrincipal(user: SessionUser): SessionPrincipal | null {
 
-    if (user.emailVerifiedAt === null) {
-        return null;
-    }
-
-    if (user.status !== 'ACTIVE' && user.status !== 'PENDING_VERIFICATION') {
-        return null;
-    }
-
-    if (user.status === 'ACTIVE' && user.institutionVerifiedAt === null) {
+    if (user.status !== 'ACTIVE' || user.emailVerifiedAt === null) {
         return null;
     }
 
@@ -205,12 +197,11 @@ function getSessionPrincipal(user: SessionUser): SessionPrincipal | null {
         userId: user.id,
         username: user.username,
         institutionId: user.institutionId,
-        locale: user.locale,
-        access: user.status === 'ACTIVE' ? 'FULL' : 'RESTRICTED'
+        locale: user.locale
     };
 }
 
-// Returns the token hash or null if its representation is invalid
+// Validates the token and converts its hash to the database representation
 function getTokenHash(token: string): Uint8Array<ArrayBuffer> | null {
 
     try {
