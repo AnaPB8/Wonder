@@ -11,7 +11,7 @@ import {createAuthRateLimiters} from '../middleware/auth-rate-limit.middleware.j
 import {createRequireSession} from '../middleware/auth-session.middleware.js';
 
 export interface AuthRouterDependencies {
-    readonly registrationService: Pick<RegistrationService, 'register'>;
+    readonly registrationService: Pick<RegistrationService, 'register' | 'listInstitutions'>;
     readonly emailVerificationService: Pick<EmailVerificationService, 'verifyEmail'>;
     readonly emailVerificationResendService: Pick<EmailVerificationResendService, 'resendVerificationEmail'>;
     readonly loginService: Pick<LoginService, 'login'>;
@@ -34,6 +34,14 @@ export function createAuthRouter(dependencies: AuthRouterDependencies): Router {
     const router = Router();
     const limiters = createAuthRateLimiters();
     const requireSession = createRequireSession(sessionService, sessionCookie);
+
+    router.get('/institutions', async (_req, res) => {
+
+        // Returns the institutions available for public registration
+        const institutions = await registrationService.listInstitutions();
+
+        res.status(200).json({institutions});
+    });
 
     router.post('/register', limiters.registrationIp, async (req, res) => {
 

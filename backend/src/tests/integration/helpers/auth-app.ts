@@ -14,7 +14,8 @@ export function createMockAuthDependencies() {
 
     return {
         registrationService: {
-            register: vi.fn<RegistrationService['register']>()
+            register: vi.fn<RegistrationService['register']>(),
+            listInstitutions: vi.fn<RegistrationService['listInstitutions']>().mockResolvedValue([])
         },
         emailVerificationService: {
             verifyEmail: vi.fn<EmailVerificationService['verifyEmail']>()

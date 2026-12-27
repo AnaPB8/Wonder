@@ -1,9 +1,4 @@
-import {
-    ApiError,
-    getJson,
-    postJson,
-    postWithoutResponse
-} from '../../../shared/api/api-client';
+import {ApiError, getJson, postJson, postWithoutResponse} from '../../../shared/api/api-client';
 
 const AUTH_ENDPOINT = '/api/auth';
 
@@ -28,6 +23,12 @@ export interface RegistrationInput {
     readonly locale?: 'es' | 'en';
 }
 
+export interface RegistrationInstitution {
+    readonly id: string;
+    readonly code: string;
+    readonly name: string;
+}
+
 export interface EmailVerificationInput {
     readonly token: string;
     readonly password: string;
@@ -37,47 +38,41 @@ interface SessionResponse {
     readonly user: SessionUser;
 }
 
-// Registers a new user account
+// Retrieves the institutions available for public registration
+export async function getRegistrationInstitutions(): Promise<RegistrationInstitution[]> {
+    const response = await getJson<{institutions: RegistrationInstitution[]}>(
+        `${AUTH_ENDPOINT}/institutions`
+    );
+
+    return response.institutions;
+}
+
+// Submits a new registration request
 export async function register(input: RegistrationInput): Promise<void> {
-
-    await postJson<{code: 'REGISTRATION_REQUEST_ACCEPTED'}>(
-        `${AUTH_ENDPOINT}/register`,
-        input
-    );
+    await postJson(`${AUTH_ENDPOINT}/register`, input);
 }
 
-// Verifies the user's email and activates the account
+// Confirms an email verification request
 export async function verifyEmail(input: EmailVerificationInput): Promise<void> {
-
-    await postJson<{code: 'EMAIL_VERIFIED'}>(
-        `${AUTH_ENDPOINT}/verify-email`,
-        input
-    );
+    await postJson(`${AUTH_ENDPOINT}/verify-email`, input);
 }
 
-// Requests a new email verification link
+// Requests a new email verification message
 export async function resendVerificationEmail(input: LoginInput): Promise<void> {
-
-    await postJson<{code: 'VERIFICATION_RESEND_REQUEST_ACCEPTED'}>(
-        `${AUTH_ENDPOINT}/resend-verification`,
-        input
-    );
+    await postJson(`${AUTH_ENDPOINT}/resend-verification`, input);
 }
 
-// Authenticates the user and returns the session user information
+// Authenticates the user and returns the session principal
 export async function login(input: LoginInput): Promise<SessionUser> {
-
     const response = await postJson<SessionResponse>(
-        `${AUTH_ENDPOINT}/login`,
-        input
+        `${AUTH_ENDPOINT}/login`, input
     );
 
     return response.user;
 }
 
-// Retrieves the current authenticated user
+// Restores the existing authentication session
 export async function getSession(): Promise<SessionUser | null> {
-
     try {
         const response = await getJson<SessionResponse>(
             `${AUTH_ENDPOINT}/session`
@@ -95,7 +90,7 @@ export async function getSession(): Promise<SessionUser | null> {
     }
 }
 
-// Revokes the current authentication session
+// Terminates the current authentication session
 export async function logout(): Promise<void> {
     await postWithoutResponse(`${AUTH_ENDPOINT}/logout`);
 }

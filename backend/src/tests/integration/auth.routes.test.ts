@@ -10,7 +10,7 @@ import {applicationUrl, createMockAuthDependencies} from './helpers/auth-app.js'
 // Creates mocked authentication services for the real Express application
 const dependencies = createMockAuthDependencies();
 
-const {register} = dependencies.registrationService;
+const {register, listInstitutions} = dependencies.registrationService;
 const {verifyEmail} = dependencies.emailVerificationService;
 const {resendVerificationEmail} = dependencies.emailVerificationResendService;
 
@@ -19,6 +19,7 @@ let app: Express;
 // Resets the mocked services and creates independent rate limiters before each test
 beforeEach(() => {
     register.mockReset();
+    listInstitutions.mockReset();
     verifyEmail.mockReset();
     resendVerificationEmail.mockReset();
 
@@ -36,6 +37,61 @@ function post(endpoint: string) {
         .post(endpoint)
         .set('Origin', applicationUrl);
 }
+
+// Integration tests for the registration institutions API using mocked services
+describe('Registration institutions API', () => {
+
+    const endpoint = '/api/auth/institutions';
+
+    // Example institution data used only for testing
+    const institutions = [
+        {
+            id: '11111111-1111-4111-8111-111111111111',
+            code: 'EXAMPLE',
+            name: 'Example University'
+        }
+    ];
+
+    beforeEach(() => {
+        listInstitutions.mockResolvedValue(institutions);
+    });
+
+    it('should return the institutions available for registration', async () => {
+        const response = await request(app).get(endpoint);
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({institutions});
+        expect(listInstitutions).toHaveBeenCalledTimes(1);
+        expect(register).not.toHaveBeenCalled();
+        expect(verifyEmail).not.toHaveBeenCalled();
+        expect(resendVerificationEmail).not.toHaveBeenCalled();
+    });
+
+    it('should return an empty list when no institutions are available', async () => {
+        listInstitutions.mockResolvedValueOnce([]);
+
+        const response = await request(app).get(endpoint);
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({institutions: []});
+        expect(listInstitutions).toHaveBeenCalledTimes(1);
+    });
+
+    it('should handle unexpected errors without exposing internal information', async () => {
+        const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const internalError = 'example-sensitive-error-details';
+
+        listInstitutions.mockRejectedValueOnce(new Error(internalError));
+
+        const response = await request(app).get(endpoint);
+
+        expect(response.status).toBe(500);
+        expect(response.body).toEqual({code: 'INTERNAL_SERVER_ERROR'});
+        expect(response.text).not.toContain(internalError);
+        expect(errorLog).toHaveBeenCalledTimes(1);
+        expect(errorLog).toHaveBeenCalledWith('Unexpected error while processing a request.');
+    });
+});
 
 // Integration tests for the registration API using mocked services
 describe('Registration API', () => {
@@ -134,9 +190,7 @@ describe('Registration API', () => {
         // Checks that API responses do not reveal whether an account exists
         it('should return the same response for new and existing accounts', async () => {
             const successfulResponse = await post(endpoint).send(registrationInput);
-
             register.mockRejectedValueOnce(new RegistrationError('USER_ALREADY_EXISTS'));
-
             const duplicateResponse = await post(endpoint).send(registrationInput);
 
             expect(successfulResponse.status).toBe(202);
@@ -156,7 +210,6 @@ describe('Registration API', () => {
             expect(response.status).toBe(500);
             expect(response.body).toEqual({code: 'INTERNAL_SERVER_ERROR'});
             expect(response.text).not.toContain(internalError);
-
             expect(errorLog).toHaveBeenCalledTimes(1);
             expect(errorLog).toHaveBeenCalledWith('Unexpected error while processing a request.');
         });

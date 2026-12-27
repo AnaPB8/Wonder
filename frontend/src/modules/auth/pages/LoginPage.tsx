@@ -1,34 +1,36 @@
 import {useState, type FormEvent} from 'react';
+import {Link} from 'react-router';
 
-import {ApiError} from '../../../shared/api/api-client';
 import {useAuth} from '../context/auth-context';
+import {useLanguage} from '../../../shared/i18n/language-context';
+import {getAuthErrorMessage} from '../utils/auth-errors';
+import {type Messages} from '../../../shared/i18n/messages';
 
-// Displays the login form
+// Displays the authentication form
 export function LoginPage() {
 
     const {signIn} = useAuth();
+    const {messages} = useLanguage();
 
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
-    const [errorMessage, setErrorMessage] = useState('');
     const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState<keyof Messages['errors'] | null>(null);
 
-    // Submits the supplied credentials to the authentication API
-    async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
-
+    async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
         if (submitting) {
             return;
         }
 
-        setErrorMessage('');
+        setError(null);
         setSubmitting(true);
 
         try {
             await signIn({username, password});
         } catch (error) {
-            setErrorMessage(getLoginErrorMessage(error));
+            setError(getAuthErrorMessage(error, 'loginFailed'));
         } finally {
             setPassword('');
             setSubmitting(false);
@@ -36,71 +38,48 @@ export function LoginPage() {
     }
 
     return (
-        <main className="auth-page">
-
+        <main>
             <h1>Wonder</h1>
-            <h2>Iniciar sesión</h2>
+            <h2>{messages.login}</h2>
 
-            <form className="auth-form" onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit}>
+                <fieldset disabled={submitting}>
+                    <div>
+                        <label htmlFor="username">{messages.username}</label>
+                        <input
+                            id="username"
+                            name="username"
+                            type="text"
+                            autoComplete="username"
+                            value={username}
+                            onChange={event => setUsername(event.target.value)}
+                            required
+                        />
+                    </div>
 
-                <label htmlFor="username">Nombre de usuario</label>
+                    <div>
+                        <label htmlFor="password">{messages.password}</label>
+                        <input
+                            id="password"
+                            name="password"
+                            type="password"
+                            autoComplete="current-password"
+                            value={password}
+                            onChange={event => setPassword(event.target.value)}
+                            required
+                        />
+                    </div>
 
-                <input
-                    id="username"
-                    name="username"
-                    type="text"
-                    autoComplete="username"
-                    value={username}
-                    onChange={event => setUsername(event.target.value)}
-                    required
-                    disabled={submitting}
-                />
+                    <button type="submit">
+                        {submitting ? messages.loggingIn : messages.login}
+                    </button>
+                </fieldset>
 
-                <label htmlFor="password">Contraseña</label>
-
-                <input
-                    id="password"
-                    name="password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={event => setPassword(event.target.value)}
-                    required
-                    disabled={submitting}
-                />
-
-                {errorMessage && (
-                    <p role="alert">{errorMessage}</p>
-                )}
-
-                <button type="submit" disabled={submitting}>
-                    {submitting ? 'Iniciando sesión...' : 'Iniciar sesión'}
-                </button>
-
+                {error && <p role="alert">{messages.errors[error]}</p>}
             </form>
 
+            <p><Link to="/register">{messages.register}</Link></p>
+            <p><Link to="/resend-verification">{messages.resendVerification}</Link></p>
         </main>
     );
-}
-
-// Converts authentication error codes into user-facing messages
-function getLoginErrorMessage(error: unknown): string {
-
-    if (error instanceof ApiError) {
-        switch (error.code) {
-            case 'INVALID_CREDENTIALS':
-                return 'El usuario o la contraseña no son correctos.';
-
-            case 'INVALID_LOGIN_INPUT':
-                return 'Revisa los datos introducidos.';
-
-            case 'EMAIL_VERIFICATION_REQUIRED':
-                return 'Debes verificar tu correo electrónico.';
-
-            case 'TOO_MANY_REQUESTS':
-                return 'Demasiados intentos. Inténtalo más tarde.';
-        }
-    }
-
-    return 'No se ha podido iniciar sesión. Inténtalo de nuevo.';
 }

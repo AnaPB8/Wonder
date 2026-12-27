@@ -1,57 +1,49 @@
 import {useState} from 'react';
+import {Navigate} from 'react-router';
 
 import {useAuth} from '../context/auth-context';
+import {useLanguage} from '../../../shared/i18n/language-context';
 
-// Displays a temporary authenticated area
+// Displays the authenticated user's temporary dashboard
 export function DashboardPage() {
 
     const {state, signOut} = useAuth();
+    const {messages} = useLanguage();
 
     const [submitting, setSubmitting] = useState(false);
-    const [errorMessage, setErrorMessage] = useState('');
+    const [error, setError] = useState(false);
 
-    if (state.status !== 'authenticated') {
-        return null;
-    }
-
-    // Terminates the current authentication session
-    async function handleLogout(): Promise<void> {
-
+    async function handleLogout() {
         if (submitting) {
             return;
         }
 
         setSubmitting(true);
-        setErrorMessage('');
+        setError(false);
 
         try {
             await signOut();
         } catch {
-            setErrorMessage('No se ha podido cerrar la sesión.');
+            setError(true);
         } finally {
             setSubmitting(false);
         }
     }
 
+    if (state.status !== 'authenticated') {
+        return <Navigate to="/login" replace/>;
+    }
+
     return (
         <main>
-
             <h1>Wonder</h1>
+            <h2>{messages.welcome(state.user.username)}</h2>
 
-            <h2>Bienvenido, {state.user.username}</h2>
-
-            {errorMessage && (
-                <p role="alert">{errorMessage}</p>
-            )}
-
-            <button
-                type="button"
-                onClick={handleLogout}
-                disabled={submitting}
-            >
-                {submitting ? 'Cerrando sesión...' : 'Cerrar sesión'}
+            <button type="button" disabled={submitting} onClick={handleLogout}>
+                {submitting ? messages.loggingOut : messages.logout}
             </button>
 
+            {error && <p role="alert">{messages.errors.logoutFailed}</p>}
         </main>
     );
 }

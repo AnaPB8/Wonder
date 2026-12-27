@@ -25,6 +25,17 @@ export class RegistrationService {
         private readonly verificationMail: Pick<EmailVerificationMailService, 'sendVerificationEmail'>
     ) {}
 
+    // Retrieves the institutions available for public registration
+    async listInstitutions() {
+
+        return this.prisma.institution.findMany({
+            select: {id: true, code: true, name: true},
+            orderBy: [
+                {name: 'asc'}, {code: 'asc'}
+            ]
+        });
+    }
+
     // Registers a new student using previously validated input
     async register(input: RegisterInput) {
 

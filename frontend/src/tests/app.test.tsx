@@ -16,7 +16,11 @@ import {
 vi.mock('../modules/auth/api/auth.api', () => ({
     getSession: vi.fn(),
     login: vi.fn(),
-    logout: vi.fn()
+    logout: vi.fn(),
+    register: vi.fn(),
+    verifyEmail: vi.fn(),
+    resendVerificationEmail: vi.fn(),
+    getRegistrationInstitutions: vi.fn()
 }));
 
 // Integration tests for the application's authentication flow
@@ -44,6 +48,7 @@ describe('Authentication flow', () => {
         getSessionMock.mockResolvedValue(null);
         loginMock.mockResolvedValue(user);
         logoutMock.mockResolvedValue(undefined);
+        localStorage.clear();
     });
 
     afterEach(() => {
