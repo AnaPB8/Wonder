@@ -5,6 +5,9 @@ import {useAuth} from '../context/auth-context';
 import {useLanguage} from '../../../shared/i18n/language-context';
 import {getAuthErrorMessage} from '../utils/auth-errors';
 import {type Messages} from '../../../shared/i18n/messages';
+import {AuthLayout} from '../components/AuthLayout';
+
+import styles from '../components/AuthForm.module.css';
 
 // Displays the authentication form
 export function LoginPage() {
@@ -38,13 +41,10 @@ export function LoginPage() {
     }
 
     return (
-        <main>
-            <h1>Wonder</h1>
-            <h2>{messages.login}</h2>
-
-            <form onSubmit={handleSubmit}>
-                <fieldset disabled={submitting}>
-                    <div>
+        <AuthLayout title={messages.login}>
+            <form className={styles.form} onSubmit={handleSubmit}>
+                <fieldset className={styles.fields} disabled={submitting}>
+                    <div className={styles.field}>
                         <label htmlFor="username">{messages.username}</label>
                         <input
                             id="username"
@@ -57,7 +57,7 @@ export function LoginPage() {
                         />
                     </div>
 
-                    <div>
+                    <div className={styles.field}>
                         <label htmlFor="password">{messages.password}</label>
                         <input
                             id="password"
@@ -70,16 +70,18 @@ export function LoginPage() {
                         />
                     </div>
 
-                    <button type="submit">
+                    <button className={styles.submit} type="submit">
                         {submitting ? messages.loggingIn : messages.login}
                     </button>
                 </fieldset>
 
-                {error && <p role="alert">{messages.errors[error]}</p>}
+                {error && <p className={styles.error} role="alert">{messages.errors[error]}</p>}
             </form>
 
-            <p><Link to="/register">{messages.register}</Link></p>
-            <p><Link to="/resend-verification">{messages.resendVerification}</Link></p>
-        </main>
+            <div className={styles.links}>
+                <p><Link to="/register">{messages.register}</Link></p>
+                <p><Link to="/resend-verification">{messages.resendVerification}</Link></p>
+            </div>
+        </AuthLayout>
     );
 }

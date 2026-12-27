@@ -5,12 +5,14 @@ import {resendVerificationEmail} from '../api/auth.api';
 import {useLanguage} from '../../../shared/i18n/language-context';
 import {type Messages} from '../../../shared/i18n/messages';
 import {getAuthErrorMessage} from '../utils/auth-errors';
+import {AuthLayout} from '../components/AuthLayout';
+
+import styles from '../components/AuthForm.module.css';
 
 // Displays the email verification resend form
 export function ResendVerificationPage() {
 
     const {messages} = useLanguage();
-
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [submitting, setSubmitting] = useState(false);
@@ -41,23 +43,21 @@ export function ResendVerificationPage() {
     // Displays a generic response without disclosing account information
     if (requested) {
         return (
-            <main>
-                <h1>Wonder</h1>
-                <h2>{messages.resendReceived}</h2>
-                <p>{messages.resendMessage}</p>
-                <Link to="/login">{messages.returnToLogin}</Link>
-            </main>
+            <AuthLayout title={messages.resendReceived}>
+                <p className={styles.notice}>{messages.resendMessage}</p>
+
+                <div className={styles.links}>
+                    <Link to="/login">{messages.returnToLogin}</Link>
+                </div>
+            </AuthLayout>
         );
     }
 
     return (
-        <main>
-            <h1>Wonder</h1>
-            <h2>{messages.resendVerification}</h2>
-
-            <form onSubmit={handleSubmit}>
-                <fieldset disabled={submitting}>
-                    <div>
+        <AuthLayout title={messages.resendVerification}>
+            <form className={styles.form} onSubmit={handleSubmit}>
+                <fieldset className={styles.fields} disabled={submitting}>
+                    <div className={styles.field}>
                         <label htmlFor="username">{messages.username}</label>
                         <input
                             id="username"
@@ -70,7 +70,7 @@ export function ResendVerificationPage() {
                         />
                     </div>
 
-                    <div>
+                    <div className={styles.field}>
                         <label htmlFor="password">{messages.password}</label>
                         <input
                             id="password"
@@ -83,15 +83,17 @@ export function ResendVerificationPage() {
                         />
                     </div>
 
-                    <button type="submit">
+                    <button className={styles.submit} type="submit">
                         {submitting ? messages.resending : messages.resendEmail}
                     </button>
                 </fieldset>
 
-                {error && <p role="alert">{messages.errors[error]}</p>}
+                {error && <p className={styles.error} role="alert">{messages.errors[error]}</p>}
             </form>
 
-            <p><Link to="/login">{messages.returnToLogin}</Link></p>
-        </main>
+            <div className={styles.links}>
+                <p><Link to="/login">{messages.returnToLogin}</Link></p>
+            </div>
+        </AuthLayout>
     );
 }

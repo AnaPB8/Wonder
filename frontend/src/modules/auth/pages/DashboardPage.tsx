@@ -3,6 +3,10 @@ import {Navigate} from 'react-router';
 
 import {useAuth} from '../context/auth-context';
 import {useLanguage} from '../../../shared/i18n/language-context';
+import {BrandLogo} from '../../../shared/components/BrandLogo';
+
+import styles from './DashboardPage.module.css';
+import formStyles from '../components/AuthForm.module.css';
 
 // Displays the authenticated user's temporary dashboard
 export function DashboardPage() {
@@ -35,15 +39,33 @@ export function DashboardPage() {
     }
 
     return (
-        <main>
-            <h1>Wonder</h1>
-            <h2>{messages.welcome(state.user.username)}</h2>
+        <main className={styles.layout}>
+            <h1 className={styles.logoContainer}>
+                <BrandLogo/>
+            </h1>
 
-            <button type="button" disabled={submitting} onClick={handleLogout}>
-                {submitting ? messages.loggingOut : messages.logout}
-            </button>
+            <section className={styles.content} aria-labelledby="dashboard-title">
+                <h2 id="dashboard-title" className={styles.title}>
+                    {messages.welcome(state.user.username)}
+                </h2>
 
-            {error && <p role="alert">{messages.errors.logoutFailed}</p>}
+                <div className={styles.actions}>
+                    <button
+                        className={formStyles.submit}
+                        type="button"
+                        disabled={submitting}
+                        onClick={handleLogout}
+                    >
+                        {submitting ? messages.loggingOut : messages.logout}
+                    </button>
+                </div>
+
+                {error && (
+                    <p className={`${styles.error} ${formStyles.error}`} role="alert">
+                        {messages.errors.logoutFailed}
+                    </p>
+                )}
+            </section>
         </main>
     );
 }

@@ -11,6 +11,12 @@ import {DashboardPage} from './modules/auth/pages/DashboardPage';
 import {LanguageProvider} from './shared/i18n/LanguageProvider';
 import {LanguageSelector} from './shared/i18n/LanguageSelector';
 import {useLanguage} from './shared/i18n/language-context';
+import {ThemeProvider} from './shared/theme/ThemeProvider';
+import {ThemeSelector} from './shared/theme/ThemeSelector';
+import {BrandLogo} from './shared/components/BrandLogo';
+
+import styles from './App.module.css';
+import formStyles from './modules/auth/components/AuthForm.module.css';
 
 // Prevents unauthenticated users from accessing protected routes
 function RequireAuthentication() {
@@ -39,15 +45,21 @@ function AppRoutes() {
     }, [accountLocale, userId, setLocale]);
 
     if (state.status === 'loading') {
-        return <p role="status">{messages.loading}</p>;
+        return <p className={styles.status} role="status">{messages.loading}</p>;
     }
 
     if (state.status === 'error') {
         return (
-            <main>
-                <h1>Wonder</h1>
-                <p role="alert">{messages.connectionError}</p>
-                <button type="button" onClick={retrySession}>
+            <main className={`${styles.status} ${styles.statusPanel}`}>
+                <h1 className={styles.statusLogo}>
+                    <BrandLogo/>
+                </h1>
+
+                <p className={formStyles.error} role="alert">
+                    {messages.connectionError}
+                </p>
+
+                <button className={formStyles.submit} type="button" onClick={retrySession}>
                     {messages.retry}
                 </button>
             </main>
@@ -71,7 +83,6 @@ function AppRoutes() {
             />
 
             <Route path="/verify-email" element={<VerifyEmailPage/>}/>
-
             <Route path="/resend-verification" element={<ResendVerificationPage/>}/>
 
             <Route element={<RequireAuthentication/>}>
@@ -83,15 +94,23 @@ function AppRoutes() {
     );
 }
 
-// Provides the authentication and language state to the application
+// Provides the authentication, language and theme state to the application
 function App() {
     return (
-        <LanguageProvider>
-            <AuthProvider>
-                <LanguageSelector/>
-                <AppRoutes/>
-            </AuthProvider>
-        </LanguageProvider>
+        <ThemeProvider>
+            <LanguageProvider>
+                <AuthProvider>
+                    <div className={styles.app}>
+                        <header className={styles.header}>
+                            <LanguageSelector/>
+                            <ThemeSelector/>
+                        </header>
+
+                        <AppRoutes/>
+                    </div>
+                </AuthProvider>
+            </LanguageProvider>
+        </ThemeProvider>
     );
 }
 

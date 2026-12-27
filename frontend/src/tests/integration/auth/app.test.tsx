@@ -2,18 +2,18 @@ import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {render, screen, fireEvent, cleanup} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
 
-import App from '../App';
+import App from '../../../App';
 
-import {ApiError} from '../shared/api/api-client';
+import {ApiError} from '../../../shared/api/api-client';
 import {
     getSession,
     login,
     logout,
     type SessionUser
-} from '../modules/auth/api/auth.api';
+} from '../../../modules/auth/api/auth.api';
 
 // Replaces authentication API requests with mocked operations
-vi.mock('../modules/auth/api/auth.api', () => ({
+vi.mock('../../../modules/auth/api/auth.api', () => ({
     getSession: vi.fn(),
     login: vi.fn(),
     logout: vi.fn(),

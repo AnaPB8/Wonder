@@ -10,6 +10,9 @@ import {
 import {useLanguage} from '../../../shared/i18n/language-context';
 import {type Locale, type Messages} from '../../../shared/i18n/messages';
 import {getAuthErrorMessage} from '../utils/auth-errors';
+import {AuthLayout} from '../components/AuthLayout';
+
+import styles from '../components/AuthForm.module.css';
 
 type RegistrationError = keyof Messages['errors'] | 'passwordMismatch' | 'invalidPasswordLength';
 
@@ -109,13 +112,14 @@ export function RegisterPage() {
     // Displays a generic response without disclosing account existence
     if (registered) {
         return (
-            <main>
-                <h1>Wonder</h1>
-                <h2>{messages.registrationReceived}</h2>
-                <p>{messages.registrationMessage}</p>
-                <p><Link to="/login">{messages.returnToLogin}</Link></p>
-                <p><Link to="/resend-verification">{messages.resendEmail}</Link></p>
-            </main>
+            <AuthLayout title={messages.registrationReceived}>
+                <p className={styles.notice}>{messages.registrationMessage}</p>
+
+                <div className={styles.links}>
+                    <p><Link to="/login">{messages.returnToLogin}</Link></p>
+                    <p><Link to="/resend-verification">{messages.resendEmail}</Link></p>
+                </div>
+            </AuthLayout>
         );
     }
 
@@ -124,25 +128,26 @@ export function RegisterPage() {
         : error !== null ? messages.errors[error] : null;
 
     return (
-        <main>
-            <h1>Wonder</h1>
-            <h2>{messages.register}</h2>
+        <AuthLayout title={messages.register}>
 
             {institutionError ? (
                 <>
-                    <p role="alert">{messages.institutionsError}</p>
-                    <button type="button" onClick={retryInstitutions}>
+                    <p className={styles.error} role="alert">
+                        {messages.institutionsError}
+                    </p>
+
+                    <button className={styles.submit} type="button" onClick={retryInstitutions}>
                         {messages.retry}
                     </button>
                 </>
             ) : institutions === null ? (
-                <p role="status">{messages.loadingInstitutions}</p>
+                <p className={styles.notice} role="status">{messages.loadingInstitutions}</p>
             ) : institutions.length === 0 ? (
-                <p>{messages.noInstitutions}</p>
+                <p className={styles.notice}>{messages.noInstitutions}</p>
             ) : (
-                <form onSubmit={handleSubmit}>
-                    <fieldset disabled={submitting}>
-                        <div>
+                <form className={styles.form} onSubmit={handleSubmit}>
+                    <fieldset className={styles.fields} disabled={submitting}>
+                        <div className={styles.field}>
                             <label htmlFor="username">{messages.username}</label>
                             <input
                                 id="username"
@@ -153,7 +158,7 @@ export function RegisterPage() {
                             />
                         </div>
 
-                        <div>
+                        <div className={styles.field}>
                             <label htmlFor="email">{messages.email}</label>
                             <input
                                 id="email"
@@ -164,7 +169,7 @@ export function RegisterPage() {
                             />
                         </div>
 
-                        <div>
+                        <div className={styles.field}>
                             <label htmlFor="institutionId">{messages.institution}</label>
                             <select
                                 id="institutionId"
@@ -184,12 +189,12 @@ export function RegisterPage() {
                             </select>
                         </div>
 
-                        <div>
+                        <div className={styles.field}>
                             <label htmlFor="academicIdentifier">{messages.academicIdentifier}</label>
                             <input id="academicIdentifier" name="academicIdentifier" type="text"/>
                         </div>
 
-                        <div>
+                        <div className={styles.field}>
                             <label htmlFor="locale">{messages.accountLanguage}</label>
                             <select
                                 id="locale"
@@ -202,7 +207,7 @@ export function RegisterPage() {
                             </select>
                         </div>
 
-                        <div>
+                        <div className={styles.field}>
                             <label htmlFor="password">{messages.password}</label>
                             <input
                                 id="password"
@@ -214,10 +219,12 @@ export function RegisterPage() {
                                 onChange={event => setPassword(event.target.value)}
                                 required
                             />
-                            <p id="password-requirements">{messages.passwordRequirements}</p>
+                            <p id="password-requirements" className={styles.hint}>
+                                {messages.passwordRequirements}
+                            </p>
                         </div>
 
-                        <div>
+                        <div className={styles.field}>
                             <label htmlFor="passwordConfirmation">{messages.confirmPassword}</label>
                             <input
                                 id="passwordConfirmation"
@@ -229,16 +236,18 @@ export function RegisterPage() {
                             />
                         </div>
 
-                        <button type="submit">
+                        <button className={styles.submit} type="submit">
                             {submitting ? messages.registering : messages.register}
                         </button>
                     </fieldset>
 
-                    {errorMessage && <p role="alert">{errorMessage}</p>}
+                    {errorMessage && <p className={styles.error} role="alert">{errorMessage}</p>}
                 </form>
             )}
 
-            <p><Link to="/login">{messages.existingAccount}</Link></p>
-        </main>
+            <div className={styles.links}>
+                <p><Link to="/login">{messages.existingAccount}</Link></p>
+            </div>
+        </AuthLayout>
     );
 }

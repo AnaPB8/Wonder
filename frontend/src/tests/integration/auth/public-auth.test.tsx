@@ -2,13 +2,13 @@ import {describe, it, expect, vi, beforeEach, afterEach} from 'vitest';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter, useLocation} from 'react-router';
 
-import App from '../App';
-import {ApiError} from '../shared/api/api-client';
+import App from '../../../App';
+import {ApiError} from '../../../shared/api/api-client';
 import {
     getSession, login, register, verifyEmail, resendVerificationEmail, getRegistrationInstitutions
-} from '../modules/auth/api/auth.api';
+} from '../../../modules/auth/api/auth.api';
 
-vi.mock('../modules/auth/api/auth.api', () => ({
+vi.mock('../../../modules/auth/api/auth.api', () => ({
     getSession: vi.fn(),
     login: vi.fn(),
     logout: vi.fn(),

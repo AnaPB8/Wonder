@@ -5,6 +5,9 @@ import {verifyEmail} from '../api/auth.api';
 import {useLanguage} from '../../../shared/i18n/language-context';
 import {type Messages} from '../../../shared/i18n/messages';
 import {getAuthErrorMessage} from '../utils/auth-errors';
+import {AuthLayout} from '../components/AuthLayout';
+
+import styles from '../components/AuthForm.module.css';
 
 // Extracts a single verification token from the URL fragment
 function getVerificationToken(hash: string): string | null {
@@ -60,7 +63,6 @@ function VerificationForm({token: initialToken, onVerified}: {
 }) {
 
     const {messages} = useLanguage();
-
     const [token, setToken] = useState(initialToken);
     const [password, setPassword] = useState('');
     const [submitting, setSubmitting] = useState(false);
@@ -79,7 +81,6 @@ function VerificationForm({token: initialToken, onVerified}: {
 
         try {
             await verifyEmail({token, password});
-
             setVerified(true);
             setToken(null);
             onVerified();
@@ -93,34 +94,33 @@ function VerificationForm({token: initialToken, onVerified}: {
 
     if (verified) {
         return (
-            <main>
-                <h1>Wonder</h1>
-                <h2>{messages.verified}</h2>
-                <p>{messages.activeAccount}</p>
-                <Link to="/login">{messages.login}</Link>
-            </main>
+            <AuthLayout title={messages.verified}>
+                <p className={styles.success}>{messages.activeAccount}</p>
+
+                <div className={styles.links}>
+                    <Link to="/login">{messages.login}</Link>
+                </div>
+            </AuthLayout>
         );
     }
 
     if (token === null) {
         return (
-            <main>
-                <h1>Wonder</h1>
-                <h2>{messages.invalidLink}</h2>
-                <p>{messages.reopenLink}</p>
-                <Link to="/resend-verification">{messages.requestLink}</Link>
-            </main>
+            <AuthLayout title={messages.invalidLink}>
+                <p className={styles.error}>{messages.reopenLink}</p>
+
+                <div className={styles.links}>
+                    <Link to="/resend-verification">{messages.requestLink}</Link>
+                </div>
+            </AuthLayout>
         );
     }
 
     return (
-        <main>
-            <h1>Wonder</h1>
-            <h2>{messages.verifyEmail}</h2>
-
-            <form onSubmit={handleSubmit}>
-                <fieldset disabled={submitting}>
-                    <div>
+        <AuthLayout title={messages.verifyEmail}>
+            <form className={styles.form} onSubmit={handleSubmit}>
+                <fieldset className={styles.fields} disabled={submitting}>
+                    <div className={styles.field}>
                         <label htmlFor="password">{messages.accountPassword}</label>
                         <input
                             id="password"
@@ -133,15 +133,17 @@ function VerificationForm({token: initialToken, onVerified}: {
                         />
                     </div>
 
-                    <button type="submit">
+                    <button className={styles.submit} type="submit">
                         {submitting ? messages.verifying : messages.verify}
                     </button>
                 </fieldset>
 
-                {error && <p role="alert">{messages.errors[error]}</p>}
+                {error && <p className={styles.error} role="alert">{messages.errors[error]}</p>}
             </form>
 
-            <p><Link to="/resend-verification">{messages.requestLink}</Link></p>
-        </main>
+            <div className={styles.links}>
+                <p><Link to="/resend-verification">{messages.requestLink}</Link></p>
+            </div>
+        </AuthLayout>
     );
 }

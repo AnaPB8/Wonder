@@ -1,0 +1,112 @@
+.form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-md);
+}
+
+.fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-lg);
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-sm);
+    min-width: 0;
+}
+
+.field label {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-semibold);
+    overflow-wrap: anywhere;
+}
+
+.field input,
+.field select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: var(--control-min-height);
+    padding: var(--space-sm) var(--space-md);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+}
+
+.submit {
+    width: 100%;
+    min-height: var(--control-min-height);
+    padding: var(--space-md);
+    border: 0;
+    border-radius: var(--radius-md);
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: var(--font-weight-semibold);
+    transition: background-color var(--transition-fast);
+}
+
+.submit:hover:not(:disabled) {
+    background-color: var(--color-primary-hover);
+}
+
+.submit:disabled {
+    opacity: 0.7;
+}
+
+.hint {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    overflow-wrap: anywhere;
+}
+
+.notice,
+.error,
+.success {
+    padding: var(--space-md);
+    border-radius: var(--radius-md);
+    overflow-wrap: anywhere;
+}
+
+.notice {
+    background-color: var(--color-surface-secondary);
+    color: var(--color-text);
+}
+
+.error {
+    background-color: var(--color-error-background);
+    color: var(--color-error);
+    font-weight: var(--font-weight-medium);
+}
+
+.success {
+    background-color: var(--color-success-background);
+    color: var(--color-success);
+    font-weight: var(--font-weight-medium);
+}
+
+.links {
+    display: grid;
+    gap: var(--space-xs);
+    text-align: center;
+}
+
+.links a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--control-min-height);
+    font-weight: var(--font-weight-medium);
+    overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .submit {
+        transition: none;
+    }
+}
