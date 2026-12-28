@@ -359,5 +359,23 @@ describe('Public authentication flow', () => {
 
             await screen.findByRole('heading', {name: heading});
         });
+
+        it('should ignore an unsupported account language', async () => {
+            localStorage.setItem('wonder.locale', 'en');
+
+            sessionMock.mockResolvedValueOnce({
+                ...user,
+                locale: 'invalid' as unknown as typeof user.locale
+            });
+
+            renderApp('/dashboard');
+
+            expect(await screen.findByRole('heading', {
+                name: 'Welcome, wonder_user'
+            })).toBeInTheDocument();
+
+            expect(document.documentElement.lang).toBe('en');
+            expect(localStorage.getItem('wonder.locale')).toBe('en');
+        });
     });
 });

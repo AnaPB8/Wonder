@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useState, useCallback, type ReactNode} from 'react';
 
 import {LanguageContext} from './language-context';
 import {messages, type Locale} from './messages';
@@ -17,14 +17,27 @@ function getInitialLocale(): Locale {
 // Shares translations and the interface language across the application
 export function LanguageProvider({children}: {readonly children: ReactNode}) {
 
-    const [locale, setLocale] = useState<Locale>(getInitialLocale);
+    const [locale, setLocaleState] = useState<Locale>(getInitialLocale);
+
+    // Accepts only supported interface languages
+    const setLocale = useCallback((value: unknown): void => {
+        if (value === 'es') {
+            setLocaleState('es');
+        } else if (value === 'en') {
+            setLocaleState('en');
+        }
+    }, []);
 
     // Updates document accessibility and persists only the language preference
     useEffect(() => {
         document.documentElement.lang = locale;
 
         try {
-            localStorage.setItem(LANGUAGE_KEY, locale);
+            if (locale === 'en') {
+                localStorage.setItem(LANGUAGE_KEY, 'en');
+            } else {
+                localStorage.setItem(LANGUAGE_KEY, 'es');
+            }
         } catch {
             // The interface remains usable when browser storage is unavailable
         }
