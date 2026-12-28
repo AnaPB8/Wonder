@@ -1,4 +1,4 @@
-import {Prisma, type PrismaClient} from '../../../generated/prisma/client.js';
+import {Prisma, type PrismaClient, type Role} from '../../../generated/prisma/client.js';
 
 import {InvalidOpaqueTokenError} from '../../../shared/security/opaque-token.js';
 import {
@@ -15,7 +15,10 @@ const SESSION_USER_SELECT = {
     institutionId: true,
     locale: true,
     status: true,
-    emailVerifiedAt: true
+    emailVerifiedAt: true,
+    roles: {
+        select: {role: true}
+    }
 } satisfies Prisma.UserSelect;
 
 type SessionUser = Prisma.UserGetPayload<{select: typeof SESSION_USER_SELECT}>;
@@ -25,6 +28,7 @@ export interface SessionPrincipal {
     readonly username: string;
     readonly institutionId: string;
     readonly locale: 'es' | 'en';
+    readonly roles: readonly Role[];
 }
 
 export interface CreatedSession {
@@ -131,7 +135,7 @@ export class SessionService {
                 return null;
             }
 
-            // Rechecks the current account state
+            // Rebuilds the principal from the current account state and roles
             const principal = getSessionPrincipal(session.user);
 
             if (!principal) {
@@ -188,7 +192,6 @@ export class SessionService {
 
 // Builds the authenticated user representation for an eligible account
 function getSessionPrincipal(user: SessionUser): SessionPrincipal | null {
-
     if (user.status !== 'ACTIVE' || user.emailVerifiedAt === null) {
         return null;
     }
@@ -197,7 +200,8 @@ function getSessionPrincipal(user: SessionUser): SessionPrincipal | null {
         userId: user.id,
         username: user.username,
         institutionId: user.institutionId,
-        locale: user.locale
+        locale: user.locale,
+        roles: user.roles.map(({role}) => role)
     };
 }
 

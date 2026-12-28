@@ -35,7 +35,8 @@ describe('Authentication flow', () => {
         userId: '11111111-1111-4111-8111-111111111111',
         username: credentials.username,
         institutionId: '22222222-2222-4222-8222-222222222222',
-        locale: 'es'
+        locale: 'es',
+        roles: ['STUDENT']
     };
 
     const getSessionMock = vi.mocked(getSession);

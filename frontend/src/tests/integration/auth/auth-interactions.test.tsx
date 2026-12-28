@@ -44,7 +44,8 @@ const user: SessionUser = {
     userId: '22222222-2222-4222-8222-222222222222',
     username: 'wonder_user',
     institutionId: institution.id,
-    locale: 'es'
+    locale: 'es',
+    roles: ['STUDENT']
 };
 
 const password = 'ExamplePassword123!';

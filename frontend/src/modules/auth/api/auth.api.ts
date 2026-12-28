@@ -2,11 +2,14 @@ import {ApiError, getJson, postJson, postWithoutResponse} from '../../../shared/
 
 const AUTH_ENDPOINT = '/api/auth';
 
+export type Role = 'STUDENT' | 'TEACHER' | 'ADMIN';
+
 export interface SessionUser {
     readonly userId: string;
     readonly username: string;
     readonly institutionId: string;
     readonly locale: 'es' | 'en';
+    readonly roles: readonly Role[];
 }
 
 export interface LoginInput {

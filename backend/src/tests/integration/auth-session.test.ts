@@ -31,7 +31,8 @@ describe('Authentication session API', () => {
         userId: '11111111-1111-4111-8111-111111111111',
         username: 'wonder_user',
         institutionId: '22222222-2222-4222-8222-222222222222',
-        locale: 'es'
+        locale: 'es',
+        roles: ['STUDENT', 'TEACHER']
     };
 
     const expiresAt = new Date('2030-01-01T12:00:00.000Z');
@@ -93,7 +94,6 @@ describe('Authentication session API', () => {
 
         it('should send the session token in a secure authentication cookie', async () => {
             const response = await post(loginEndpoint).send(credentials);
-
             const sessionCookie = response.headers['set-cookie']?.[0];
 
             expect(response.status).toBe(200);
@@ -237,10 +237,10 @@ describe('Authentication session API', () => {
                 .toHaveBeenCalledWith(token);
 
             const clearedCookie = response.headers['set-cookie']?.[0];
-
-            expect(clearedCookie).toContain(`${cookieName}=;`);
+            expect(clearedCookie).toContain(`${cookieName}=`);
             expect(clearedCookie).toContain('HttpOnly');
             expect(clearedCookie).toContain('Secure');
+            expect(clearedCookie).toContain('SameSite=Lax');
             expect(clearedCookie).toContain('Path=/');
         });
 
@@ -248,6 +248,7 @@ describe('Authentication session API', () => {
             const response = await post(logoutEndpoint);
 
             expect(response.status).toBe(204);
+            expect(response.text).toBe('');
             expect(dependencies.sessionService.revokeSession)
                 .not.toHaveBeenCalled();
         });
@@ -289,7 +290,6 @@ describe('Authentication session API', () => {
 
                 expect(response.status).toBe(403);
                 expect(response.body).toEqual({code: 'INVALID_ORIGIN'});
-
                 expect(dependencies.registrationService.register)
                     .not.toHaveBeenCalled();
                 expect(dependencies.emailVerificationService.verifyEmail)

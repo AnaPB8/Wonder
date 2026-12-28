@@ -53,7 +53,8 @@ describe('Login service', () => {
             userId,
             username: input.username,
             institutionId,
-            locale: 'es'
+            locale: 'es',
+            roles: ['STUDENT']
         }
     };
 

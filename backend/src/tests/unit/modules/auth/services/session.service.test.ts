@@ -28,7 +28,8 @@ describe('Session service', () => {
         institutionId,
         locale: 'es',
         status: 'ACTIVE',
-        emailVerifiedAt: now
+        emailVerifiedAt: now,
+        roles: [{role: 'STUDENT'}]
     };
 
     const pendingUser = {
@@ -52,7 +53,8 @@ describe('Session service', () => {
         userId,
         username: activeUser.username,
         institutionId,
-        locale: activeUser.locale
+        locale: activeUser.locale,
+        roles: ['STUDENT']
     };
 
     const userSelect = {
@@ -61,7 +63,10 @@ describe('Session service', () => {
         institutionId: true,
         locale: true,
         status: true,
-        emailVerifiedAt: true
+        emailVerifiedAt: true,
+        roles: {
+            select: {role: true}
+        }
     };
 
     // Mocked database operations executed within a transaction
@@ -218,6 +223,39 @@ describe('Session service', () => {
             );
         });
 
+        it('should retrieve the current roles on each session validation', async () => {
+            tx.authSession.findUnique.mockResolvedValueOnce({
+                ...validSession,
+                user: {
+                    ...activeUser,
+                    roles: [
+                        {role: 'STUDENT'},
+                        {role: 'TEACHER'}
+                    ]
+                }
+            });
+
+            await expect(service.validateSession(token))
+                .resolves.toEqual({
+                    ...expectedPrincipal,
+                    roles: ['STUDENT', 'TEACHER']
+                });
+
+            await expect(service.validateSession(token))
+                .resolves.toEqual(expectedPrincipal);
+            expect(tx.authSession.findUnique).toHaveBeenCalledTimes(2);
+        });
+
+        it('should not assign implicit roles to a user without roles', async () => {
+            tx.authSession.findUnique.mockResolvedValueOnce({
+                ...validSession,
+                user: {...activeUser, roles: []}
+            });
+
+            await expect(service.validateSession(token))
+                .resolves.toEqual({...expectedPrincipal, roles: []});
+        });
+
         const invalidSessions = [
             {description: 'a nonexistent session', session: null},
             {description: 'a session expiring at the current time', session: {...validSession, expiresAt: now}},
@@ -364,7 +402,7 @@ describe('Session service', () => {
 
             prisma.$transaction.mockRejectedValueOnce(error);
 
-            await expect(service.validateSession(token)).rejects.toBe(error);
+            await expect(service.createSession(userId, passwordHash)).rejects.toBe(error);
 
             expect(prisma.$transaction).toHaveBeenCalledTimes(1);
         });
