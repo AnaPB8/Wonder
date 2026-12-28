@@ -32,6 +32,12 @@ enum Role {
   ADMIN
 }
 
+enum TeacherRoleRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum ClassroomRole {
   STUDENT
   TEACHER
@@ -107,6 +113,21 @@ model UserRole {
   @@id([userId, role])
 }
 
+model TeacherRoleRequest {
+  id              String                   @id @default(uuid()) @db.Uuid
+  requesterUserId String                   @db.Uuid
+  reviewerUserId  String?                  @db.Uuid
+  status          TeacherRoleRequestStatus @default(PENDING)
+  createdAt       DateTime                 @default(now())
+  reviewedAt      DateTime?
+
+  requester User  @relation("TeacherRoleRequester", fields: [requesterUserId], references: [id], onDelete: Restrict)
+  reviewer  User? @relation("TeacherRoleReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict)
+
+  @@index([requesterUserId, createdAt])
+  @@index([status, createdAt])
+}
+
 model User {
   id                          String     @id @default(uuid()) @db.Uuid
   username                    String     @unique
@@ -125,22 +146,24 @@ model User {
   wrappedEncryptionKey        Bytes
   encryptionKeyId             String
 
-  institution            Institution             @relation(fields: [institutionId], references: [id])
-  roles                  UserRole[]
-  memberships            ClassroomMember[]
-  classroomsCreated      Classroom[]
-  quizzesOwned           Quiz[]
-  activitiesCreated      Activity[]
-  attempts               Attempt[]
-  gradesReceived         Grade[]                 @relation("GradeStudent")
-  gradesGiven            Grade[]                 @relation("GradeGrader")
-  gradeChanges           GradeHistory[]
-  inventory              Inventory[]
-  coinTransactions       CoinTransaction[]
-  authSessions           AuthSession[]
-  auditEvents            AuditLog[]
-  passwordCredential     PasswordCredential?
-  emailVerificationToken EmailVerificationToken?
+  institution                 Institution             @relation(fields: [institutionId], references: [id])
+  roles                       UserRole[]
+  memberships                 ClassroomMember[]
+  classroomsCreated           Classroom[]
+  quizzesOwned                Quiz[]
+  activitiesCreated           Activity[]
+  attempts                    Attempt[]
+  gradesReceived              Grade[]                 @relation("GradeStudent")
+  gradesGiven                 Grade[]                 @relation("GradeGrader")
+  gradeChanges                GradeHistory[]
+  inventory                   Inventory[]
+  coinTransactions            CoinTransaction[]
+  authSessions                AuthSession[]
+  auditEvents                 AuditLog[]
+  passwordCredential          PasswordCredential?
+  emailVerificationToken      EmailVerificationToken?
+  teacherRoleRequests         TeacherRoleRequest[]    @relation("TeacherRoleRequester")
+  reviewedTeacherRoleRequests TeacherRoleRequest[]    @relation("TeacherRoleReviewer")
 
   @@unique([institutionId, academicIdentifierHash])
   @@unique([institutionId, emailHash])
