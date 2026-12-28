@@ -1,0 +1,76 @@
+.layout {
+    display: grid;
+    align-items: center;
+    gap: var(--space-lg);
+    width: 100%;
+    max-width: 75rem;
+    margin: auto;
+    padding: var(--space-md);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-md);
+    border-radius: var(--radius-xl);
+    background:
+        radial-gradient(circle at 15% 20%, rgb(152 80 248 / 25%), transparent 40%),
+        radial-gradient(circle at 85% 80%, rgb(255 211 78 / 30%), transparent 35%),
+        var(--color-brand-panel);
+}
+
+.logoContainer {
+    width: min(100%, 14rem);
+}
+
+.logo {
+    width: 100%;
+    height: auto;
+}
+
+.content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-lg);
+    width: 100%;
+    max-width: var(--auth-form-max-width);
+    margin-inline: auto;
+    padding: var(--space-lg);
+    border-radius: var(--radius-xl);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-md);
+}
+
+.title {
+    font-size: clamp(1.5rem, 3vw, var(--font-size-2xl));
+    overflow-wrap: anywhere;
+}
+
+@media (min-width: 56rem) {
+
+    .layout {
+        grid-template-columns: repeat(2, minmax(0, var(--auth-form-max-width)));
+        justify-content: center;
+        align-items: start;
+        gap: var(--space-2xl);
+        padding: var(--space-xl);
+    }
+
+    .brand {
+        align-self: stretch;
+        min-height: 27rem;
+        max-height: 34rem;
+        padding: var(--space-xl);
+    }
+
+    .logoContainer {
+        width: min(100%, 26rem);
+    }
+
+    .content {
+        align-self: stretch;
+        justify-content: center;
+        padding: var(--space-xl);
+    }
+}

@@ -1,0 +1,88 @@
+/* Light theme */
+:root,
+:root[data-theme="light"] {
+
+    color-scheme: light;
+
+    /* Backgrounds */
+    --color-background: #F6F2FC;
+    --color-surface: #FFFFFF;
+    --color-surface-secondary: #EEE7F8;
+
+    /* Text */
+    --color-text: #231638;
+    --color-text-secondary: #483B57;
+
+    /* Primary brand */
+    --color-primary: #5B30A6;
+    --color-primary-hover: #482184;
+    --color-on-primary: #FFFFFF;
+
+    /* Decorative brand colors */
+    --color-brand-purple: #9850F8;
+    --color-brand-purple-secondary: #6937DF;
+    --color-accent: #FFD34E;
+    --color-on-accent: #231638;
+    --color-logo-background: #FFFFFF;
+    --color-brand-panel: #EEE7F8;
+
+    /* Interactive elements */
+    --color-link: #54209D;
+    --color-border: #706080;
+    --color-focus: #5B30A6;
+
+    /* Semantic colors */
+    --color-error: #9F1239;
+    --color-error-background: #FFF1F2;
+    --color-success: #14532D;
+    --color-success-background: #F0FDF4;
+
+    /* Shadows */
+    --shadow-sm: 0 2px 8px rgb(35 22 56 / 8%);
+    --shadow-md: 0 8px 24px rgb(35 22 56 / 10%);
+    --shadow-lg: 0 16px 48px rgb(35 22 56 / 14%);
+}
+
+/* Dark theme */
+:root[data-theme="dark"] {
+
+    color-scheme: dark;
+
+    /* Backgrounds */
+    --color-background: #15121F;
+    --color-surface: #251E35;
+    --color-surface-secondary: #302541;
+
+    /* Text */
+    --color-text: #F6F2FC;
+    --color-text-secondary: #DEDAE7;
+
+    /* Primary brand */
+    --color-primary: #C6A7F2;
+    --color-primary-hover: #DCC8FF;
+    --color-on-primary: #231638;
+
+    /* Decorative brand colors */
+    --color-brand-purple: #9850F8;
+    --color-brand-purple-secondary: #6937DF;
+    --color-accent: #FFD34E;
+    --color-on-accent: #231638;
+    --color-logo-background: #FFFFFF;
+    --color-brand-panel: #9485A8;
+
+    /* Interactive elements */
+    --color-link: #DCC8FF;
+    --color-border: #9584A8;
+    --color-focus: #DCC8FF;
+
+    /* Semantic colors */
+    --color-error: #FFB4C5;
+    --color-error-background: #3A2031;
+    --color-success: #A0EFB8;
+    --color-success-background: #183627;
+
+    /* Shadows */
+    --shadow-sm: 0 2px 8px rgb(0 0 0 / 20%);
+    --shadow-md: 0 8px 24px rgb(0 0 0 / 25%);
+    --shadow-lg: 0 16px 48px rgb(0 0 0 / 35%);
+}

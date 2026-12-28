@@ -15,6 +15,7 @@ datasource db {
 // ENUMS ------------------------------------------------------------
 
 enum UserStatus {
+  PENDING_VERIFICATION
   ACTIVE
   SUSPENDED
   DEACTIVATED
@@ -107,47 +108,89 @@ model UserRole {
 }
 
 model User {
-  id                     String     @id @default(uuid()) @db.Uuid
-  username               String     @unique
-  status                 UserStatus @default(ACTIVE)
-  coins                  Int        @default(0)
-  emailEnc               Bytes
-  emailHash              Bytes      @unique
-  createdAt              DateTime   @default(now())
-  locale                 Locale     @default(es)
-  institutionId          String     @db.Uuid
-  academicIdentifierEnc  Bytes?
-  academicIdentifierHash Bytes?
-  wrappedEncryptionKey   Bytes
+  id                          String     @id @default(uuid()) @db.Uuid
+  username                    String     @unique
+  status                      UserStatus @default(PENDING_VERIFICATION)
+  emailVerifiedAt             DateTime?
+  coins                       Int        @default(0)
+  emailEnc                    Bytes
+  emailHash                   Bytes
+  emailHashKeyId              String
+  createdAt                   DateTime   @default(now())
+  locale                      Locale     @default(es)
+  institutionId               String     @db.Uuid
+  academicIdentifierEnc       Bytes?
+  academicIdentifierHash      Bytes?
+  academicIdentifierHashKeyId String?
+  wrappedEncryptionKey        Bytes
+  encryptionKeyId             String
 
-  institution       Institution       @relation(fields: [institutionId], references: [id])
-  roles             UserRole[]
-  memberships       ClassroomMember[]
-  classroomsCreated Classroom[]
-  quizzesOwned      Quiz[]
-  activitiesCreated Activity[]
-  attempts          Attempt[]
-  gradesReceived    Grade[]           @relation("GradeStudent")
-  gradesGiven       Grade[]           @relation("GradeGrader")
-  gradeChanges      GradeHistory[]
-  inventory         Inventory[]
-  coinTransactions  CoinTransaction[]
-  auditEvents       AuditLog[]
+  institution            Institution             @relation(fields: [institutionId], references: [id])
+  roles                  UserRole[]
+  memberships            ClassroomMember[]
+  classroomsCreated      Classroom[]
+  quizzesOwned           Quiz[]
+  activitiesCreated      Activity[]
+  attempts               Attempt[]
+  gradesReceived         Grade[]                 @relation("GradeStudent")
+  gradesGiven            Grade[]                 @relation("GradeGrader")
+  gradeChanges           GradeHistory[]
+  inventory              Inventory[]
+  coinTransactions       CoinTransaction[]
+  authSessions           AuthSession[]
+  auditEvents            AuditLog[]
+  passwordCredential     PasswordCredential?
+  emailVerificationToken EmailVerificationToken?
 
   @@unique([institutionId, academicIdentifierHash])
+  @@unique([institutionId, emailHash])
+}
+
+model PasswordCredential {
+  userId       String   @id @db.Uuid
+  passwordHash String
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model EmailVerificationToken {
+  userId    String   @id @db.Uuid
+  tokenHash Bytes    @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+model AuthSession {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  tokenHash      Bytes    @unique
+  createdAt      DateTime @default(now())
+  lastActivityAt DateTime @default(now())
+  expiresAt      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([lastActivityAt])
 }
 
 model Classroom {
-  id            String    @id @default(uuid()) @db.Uuid
-  institutionId String    @db.Uuid
-  createdById   String    @db.Uuid
-  academicYear  String
-  joinCode      String    @unique
-  name          String
-  archivedAt    DateTime?
+  id              String    @id @default(uuid()) @db.Uuid
+  institutionId   String    @db.Uuid
+  createdByUserId String    @db.Uuid
+  academicYear    String
+  joinCode        String    @unique
+  name            String
+  archivedAt      DateTime?
 
   institution     Institution       @relation(fields: [institutionId], references: [id])
-  createdBy       User              @relation(fields: [createdById], references: [id])
+  createdBy       User              @relation(fields: [createdByUserId], references: [id])
   members         ClassroomMember[]
   activities      Activity[]
   gradeItems      GradeItem[]
@@ -166,12 +209,12 @@ model ClassroomMember {
 }
 
 model Quiz {
-  id        String    @id @default(uuid()) @db.Uuid
-  ownerId   String    @db.Uuid
-  createdAt DateTime  @default(now())
-  lockedAt  DateTime?
+  id          String    @id @default(uuid()) @db.Uuid
+  ownerUserId String    @db.Uuid
+  createdAt   DateTime  @default(now())
+  lockedAt    DateTime?
 
-  owner        User              @relation(fields: [ownerId], references: [id])
+  owner        User              @relation(fields: [ownerUserId], references: [id])
   translations QuizTranslation[]
   questions    Question[]
   activities   Activity[]
@@ -238,7 +281,7 @@ model Activity {
   id                  String         @id @default(uuid()) @db.Uuid
   quizId              String         @db.Uuid
   classroomId         String?        @db.Uuid
-  createdById         String         @db.Uuid
+  createdByUserId     String         @db.Uuid
   status              ActivityStatus @default(DRAFT)
   timeLimitSeconds    Int?
   maxAttempts         Int?
@@ -247,7 +290,7 @@ model Activity {
 
   quiz      Quiz       @relation(fields: [quizId], references: [id])
   classroom Classroom? @relation(fields: [classroomId], references: [id])
-  createdBy User       @relation(fields: [createdById], references: [id])
+  createdBy User       @relation(fields: [createdByUserId], references: [id])
   attempts  Attempt[]
   gradeItem GradeItem?
 }
@@ -304,7 +347,7 @@ model GradeItem {
   name              String
   kind              GradeItemKind
   activityId        String?       @unique @db.Uuid
-  categoryId        String        @db.Uuid
+  gradeCategoryId   String        @db.Uuid
   maxGrade          Decimal       @default(10)
   weight            Decimal       @default(1)
   position          Int
@@ -313,43 +356,43 @@ model GradeItem {
 
   classroom Classroom     @relation(fields: [classroomId], references: [id])
   activity  Activity?     @relation(fields: [activityId], references: [id])
-  category  GradeCategory @relation(fields: [categoryId], references: [id])
+  category  GradeCategory @relation(fields: [gradeCategoryId], references: [id])
   grades    Grade[]
 
   @@unique([classroomId, header])
 }
 
 model Grade {
-  id          String      @id @default(uuid()) @db.Uuid
-  gradeItemId String      @db.Uuid
-  studentId   String      @db.Uuid
-  value       Decimal?
-  source      GradeSource
-  attemptId   String?     @unique @db.Uuid
-  gradedById  String?     @db.Uuid
-  gradedAt    DateTime    @default(now())
+  id             String      @id @default(uuid()) @db.Uuid
+  gradeItemId    String      @db.Uuid
+  studentId      String      @db.Uuid
+  value          Decimal?
+  source         GradeSource
+  attemptId      String?     @unique @db.Uuid
+  gradedByUserId String?     @db.Uuid
+  gradedAt       DateTime    @default(now())
 
   gradeItem GradeItem      @relation(fields: [gradeItemId], references: [id])
   student   User           @relation("GradeStudent", fields: [studentId], references: [id])
   attempt   Attempt?       @relation(fields: [attemptId], references: [id])
-  gradedBy  User?          @relation("GradeGrader", fields: [gradedById], references: [id])
+  gradedBy  User?          @relation("GradeGrader", fields: [gradedByUserId], references: [id])
   history   GradeHistory[]
 
   @@unique([gradeItemId, studentId])
 }
 
 model GradeHistory {
-  id          String      @id @default(uuid()) @db.Uuid
-  gradeId     String      @db.Uuid
-  oldValue    Decimal?
-  newValue    Decimal?
-  source      GradeSource
-  changedById String?     @db.Uuid
-  reason      String?
-  changedAt   DateTime    @default(now())
+  id              String      @id @default(uuid()) @db.Uuid
+  gradeId         String      @db.Uuid
+  oldValue        Decimal?
+  newValue        Decimal?
+  source          GradeSource
+  changedByUserId String?     @db.Uuid
+  reason          String?
+  changedAt       DateTime    @default(now())
 
   grade     Grade @relation(fields: [gradeId], references: [id])
-  changedBy User? @relation(fields: [changedById], references: [id])
+  changedBy User? @relation(fields: [changedByUserId], references: [id])
 }
 
 model ShopItem {
@@ -396,13 +439,13 @@ model CoinTransaction {
 }
 
 model AuditLog {
-  id         String       @id @default(uuid()) @db.Uuid
-  actorId    String?      @db.Uuid
-  action     String
-  targetType String?
-  targetId   String?      @db.Uuid
-  outcome    AuditOutcome
-  createdAt  DateTime     @default(now())
+  id          String       @id @default(uuid()) @db.Uuid
+  actorUserId String?      @db.Uuid
+  action      String
+  targetType  String?
+  targetId    String?      @db.Uuid
+  outcome     AuditOutcome
+  createdAt   DateTime     @default(now())
 
-  actor User? @relation(fields: [actorId], references: [id])
+  actor User? @relation(fields: [actorUserId], references: [id])
 }

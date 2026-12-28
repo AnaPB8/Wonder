@@ -1,7 +1,8 @@
 -- =============================================================================
 -- WONDER: INTEGRITY AND SECURITY CONSTRAINTS AND RULES
 -- Cannot be expressed in schema.prisma.
--- Goes at the end of migration.sql of the "init" migration.
+-- Reference file for custom database constraints, indexes and triggers.
+-- Changes must be incorporated into their corresponding Prisma migrations.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -33,10 +34,57 @@ CREATE TRIGGER audit_log_append_only
 -- 2. CHECK CONSTRAINTS: rules about a single row
 -- -----------------------------------------------------------------------------
 
+
 -- Users
 ALTER TABLE "User"
   ADD CONSTRAINT user_coins_non_negative CHECK ("coins" >= 0),
-  ADD CONSTRAINT user_username_length    CHECK (char_length("username") BETWEEN 3 AND 30);
+  ADD CONSTRAINT user_username_length CHECK (char_length("username") BETWEEN 3 AND 30),
+  ADD CONSTRAINT user_encryption_key_id_not_empty CHECK (char_length(btrim("encryptionKeyId")) > 0),
+  ADD CONSTRAINT user_email_hash_key_id_not_empty CHECK (char_length(btrim("emailHashKeyId")) > 0),
+  ADD CONSTRAINT user_academic_identifier_hash_key_id_not_empty CHECK (
+    "academicIdentifierHashKeyId" IS NULL OR char_length(btrim("academicIdentifierHashKeyId")) > 0),
+  ADD CONSTRAINT user_email_hash_length CHECK (octet_length("emailHash") = 32),
+  ADD CONSTRAINT user_academic_identifier_hash_length CHECK (
+    "academicIdentifierHash" IS NULL OR octet_length("academicIdentifierHash") = 32),
+  ADD CONSTRAINT user_email_enc_length CHECK (octet_length("emailEnc") > 29),
+  ADD CONSTRAINT user_academic_identifier_enc_length CHECK (
+    "academicIdentifierEnc" IS NULL OR octet_length("academicIdentifierEnc") > 29),
+  ADD CONSTRAINT user_wrapped_encryption_key_not_empty CHECK (octet_length("wrappedEncryptionKey") > 0),
+  ADD CONSTRAINT user_academic_identifier_consistent CHECK (
+    (
+      "academicIdentifierEnc" IS NULL
+      AND "academicIdentifierHash" IS NULL
+      AND "academicIdentifierHashKeyId" IS NULL
+    )
+    OR
+    (
+      "academicIdentifierEnc" IS NOT NULL
+      AND "academicIdentifierHash" IS NOT NULL
+      AND "academicIdentifierHashKeyId" IS NOT NULL
+    )
+  ),
+  ADD CONSTRAINT user_active_verification_consistent CHECK (
+    "status" <> 'ACTIVE'
+    OR "emailVerifiedAt" IS NOT NULL
+  ),
+  ADD CONSTRAINT user_pending_verification_consistent CHECK (
+    "status" <> 'PENDING_VERIFICATION'
+    OR "emailVerifiedAt" IS NULL
+  );
+
+-- Email verification tokens
+ALTER TABLE "EmailVerificationToken"
+  ADD CONSTRAINT email_verification_token_hash_length CHECK (octet_length("tokenHash") = 32),
+  ADD CONSTRAINT email_verification_token_expiration_valid CHECK ("expiresAt" > "createdAt");
+
+-- Authentication sessions
+ALTER TABLE "AuthSession"
+  ADD CONSTRAINT auth_session_token_hash_length CHECK (octet_length("tokenHash") = 32),
+  ADD CONSTRAINT auth_session_expiration_valid CHECK ("expiresAt" > "createdAt"),
+  ADD CONSTRAINT auth_session_activity_valid CHECK (
+    "lastActivityAt" >= "createdAt"
+    AND "lastActivityAt" < "expiresAt"
+  );
 
 -- Classrooms
 ALTER TABLE "Classroom"
@@ -81,7 +129,7 @@ ALTER TABLE "Grade"
   ADD CONSTRAINT grade_value_non_negative CHECK ("value" IS NULL OR "value" >= 0),
   -- An AUTO grade comes from an attempt; a MANUAL or IMPORT one was set by someone.
   ADD CONSTRAINT grade_auto_has_attempt   CHECK ("source" <> 'AUTO' OR "attemptId" IS NOT NULL),
-  ADD CONSTRAINT grade_manual_has_grader  CHECK ("source" = 'AUTO' OR "gradedById" IS NOT NULL);
+  ADD CONSTRAINT grade_manual_has_grader  CHECK ("source" = 'AUTO' OR "gradedByUserId" IS NOT NULL);
 
 ALTER TABLE "GradeHistory"
   -- A manual change requires a reason.
@@ -167,7 +215,7 @@ LANGUAGE plpgsql AS $$
 DECLARE user_inst uuid; class_inst uuid; uid uuid;
 BEGIN
   IF TG_TABLE_NAME = 'Classroom' THEN
-    uid := NEW."createdById";
+    uid := NEW."createdByUserId";
     class_inst := NEW."institutionId";
   ELSE -- ClassroomMember
     uid := NEW."userId";
@@ -181,7 +229,7 @@ BEGIN
 END $$;
 
 CREATE TRIGGER classroom_creator_same_institution
-  BEFORE INSERT OR UPDATE OF "institutionId", "createdById" ON "Classroom"
+  BEFORE INSERT OR UPDATE OF "institutionId", "createdByUserId" ON "Classroom"
   FOR EACH ROW EXECUTE FUNCTION wonder_check_same_institution();
 
 CREATE TRIGGER classroom_member_same_institution
@@ -207,6 +255,20 @@ CREATE TRIGGER classroom_institution_immutable
   BEFORE UPDATE OF "institutionId" ON "Classroom"
   FOR EACH ROW EXECUTE FUNCTION wonder_forbid_institution_change();
 
+-- A user's identifier cannot be changed because it is part
+-- of the authenticated context used for cryptographic operations.
+CREATE OR REPLACE FUNCTION wonder_forbid_user_id_change() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW."id" IS DISTINCT FROM OLD."id" THEN
+    RAISE EXCEPTION 'The user identifier cannot be changed';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER user_id_immutable
+  BEFORE UPDATE ON "User"
+  FOR EACH ROW EXECUTE FUNCTION wonder_forbid_user_id_change();
 
 -- 4.3 Locked quizzes.
 --     a) A quiz is locked as soon as one of its activities leaves DRAFT.
@@ -410,7 +472,7 @@ CREATE OR REPLACE FUNCTION wonder_check_grade_item_classroom() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM "GradeCategory"
-                  WHERE "id" = NEW."categoryId" AND "classroomId" = NEW."classroomId") THEN
+                  WHERE "id" = NEW."gradeCategoryId" AND "classroomId" = NEW."classroomId") THEN
     RAISE EXCEPTION 'The category does not belong to the class of the column';
   END IF;
   IF NEW."activityId" IS NOT NULL AND NOT EXISTS (
@@ -422,7 +484,7 @@ BEGIN
 END $$;
 
 CREATE TRIGGER grade_item_same_classroom
-  BEFORE INSERT OR UPDATE OF "classroomId", "categoryId", "activityId" ON "GradeItem"
+  BEFORE INSERT OR UPDATE OF "classroomId", "gradeCategoryId", "activityId" ON "GradeItem"
   FOR EACH ROW EXECUTE FUNCTION wonder_check_grade_item_classroom();
 
 

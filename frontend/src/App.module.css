@@ -1,0 +1,57 @@
+.app {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-items: center;
+    gap: var(--space-sm);
+    width: 100%;
+    max-width: 75rem;
+    margin-inline: auto;
+    padding: var(--space-md);
+}
+
+.status {
+    margin: auto;
+    padding: var(--space-lg);
+    text-align: center;
+}
+
+.statusPanel {
+    display: grid;
+    gap: var(--space-lg);
+    width: min(
+        calc(100% - var(--space-md) - var(--space-md)),
+        var(--auth-form-max-width)
+    );
+    border-radius: var(--radius-xl);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-md);
+}
+
+.statusLogo {
+    width: min(100%, 15rem);
+    margin-inline: auto;
+    padding: var(--space-sm);
+}
+
+:global([data-theme="dark"]) .statusLogo {
+    background: radial-gradient(
+        ellipse at center,
+        var(--color-primary-hover),
+        transparent 75%
+    );
+}
+
+@media (min-width: 56rem) {
+    .header {
+        justify-content: flex-end;
+        padding: var(--space-lg) var(--space-xl);
+    }
+}
