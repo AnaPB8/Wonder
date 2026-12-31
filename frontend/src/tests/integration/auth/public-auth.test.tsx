@@ -5,7 +5,8 @@ import {MemoryRouter, useLocation} from 'react-router';
 import App from '../../../App';
 import {ApiError} from '../../../shared/api/api-client';
 import {
-    getSession, login, register, verifyEmail, resendVerificationEmail, getRegistrationInstitutions
+    getSession, login, register, verifyEmail, resendVerificationEmail, getRegistrationInstitutions,
+    type RegistrationIntent
 } from '../../../modules/auth/api/auth.api';
 
 vi.mock('../../../modules/auth/api/auth.api', () => ({
@@ -78,13 +79,22 @@ function renderApp(path: string) {
     );
 }
 
-async function fillRegistration(confirmation = password, academicIdentifier = '') {
+async function fillRegistration(
+    confirmation = password,
+    academicIdentifier = 'uo123456',
+    registrationIntent: RegistrationIntent = 'STUDENT'
+) {
     await screen.findByRole('option', {name: 'Example University (EXAMPLE)'});
 
+    fireEvent.change(screen.getByLabelText('Tipo de cuenta'), {target: {value: registrationIntent}});
     fireEvent.change(screen.getByLabelText('Nombre de usuario'), {target: {value: 'Wonder_User'}});
     fireEvent.change(screen.getByLabelText('Correo electrónico'), {target: {value: 'student@example.com'}});
     fireEvent.change(screen.getByLabelText('Institución'), {target: {value: institution.id}});
-    fireEvent.change(screen.getByLabelText('Identificador académico (opcional)'), {
+    const academicIdentifierLabel = registrationIntent === 'STUDENT'
+        ? 'Identificador académico'
+        : 'Identificador académico (opcional)';
+
+    fireEvent.change(screen.getByLabelText(academicIdentifierLabel), {
         target: {value: academicIdentifier}
     });
     fireEvent.change(screen.getByLabelText('Contraseña'), {target: {value: password}});
@@ -95,9 +105,11 @@ describe('Public authentication flow', () => {
 
     describe('Registration', () => {
 
-        it('should submit registration data without an empty academic identifier', async () => {
+        it('should submit teacher applicant registration without an academic identifier', async () => {
             renderApp('/register');
-            await fillRegistration();
+            await fillRegistration(password, '', 'TEACHER_APPLICANT');
+
+            expect(screen.getByLabelText('Identificador académico (opcional)')).not.toBeRequired();
 
             fireEvent.click(screen.getByRole('button', {name: 'Crear cuenta'}));
 
@@ -109,11 +121,12 @@ describe('Public authentication flow', () => {
                 email: 'student@example.com',
                 password,
                 institutionId: institution.id,
+                registrationIntent: 'TEACHER_APPLICANT',
                 locale: 'es'
             });
         });
 
-        it('should submit the optional academic identifier and selected account language', async () => {
+        it('should submit the required student academic identifier and selected account language', async () => {
             renderApp('/register');
             await fillRegistration(password, ' uo123456 ');
 
@@ -128,9 +141,51 @@ describe('Public authentication flow', () => {
                 email: 'student@example.com',
                 password,
                 institutionId: institution.id,
+                registrationIntent: 'STUDENT',
                 academicIdentifier: 'uo123456',
                 locale: 'en'
             });
+        });
+
+        it('should submit teacher applicant registration with an academic identifier', async () => {
+            renderApp('/register');
+            await fillRegistration(password, ' uo123456 ', 'TEACHER_APPLICANT');
+
+            fireEvent.click(screen.getByRole('button', {name: 'Crear cuenta'}));
+
+            await screen.findByRole('heading', {name: 'Solicitud de registro recibida'});
+
+            expect(registerMock).toHaveBeenCalledTimes(1);
+            expect(registerMock).toHaveBeenCalledWith({
+                username: 'Wonder_User',
+                email: 'student@example.com',
+                password,
+                institutionId: institution.id,
+                registrationIntent: 'TEACHER_APPLICANT',
+                academicIdentifier: 'uo123456',
+                locale: 'es'
+            });
+        });
+
+        it('should require an academic identifier for student registration', async () => {
+            renderApp('/register');
+            await fillRegistration(password, '');
+
+            expect(screen.getByLabelText('Identificador académico')).toBeRequired();
+
+            fireEvent.click(screen.getByRole('button', {name: 'Crear cuenta'}));
+
+            expect(registerMock).not.toHaveBeenCalled();
+        });
+
+        it('should reject a student academic identifier containing only whitespace', async () => {
+            renderApp('/register');
+            await fillRegistration(password, '   ');
+
+            fireEvent.click(screen.getByRole('button', {name: 'Crear cuenta'}));
+
+            expect(screen.getByRole('alert')).toHaveTextContent('El identificador académico es obligatorio.');
+            expect(registerMock).not.toHaveBeenCalled();
         });
 
         it('should reject mismatched passwords without sending a request', async () => {
@@ -193,6 +248,15 @@ describe('Public authentication flow', () => {
             expect(await screen.findByRole('alert')).toHaveTextContent(message);
             expect(screen.getByLabelText('Contraseña')).toHaveValue('');
             expect(screen.getByLabelText('Confirmar contraseña')).toHaveValue('');
+        });
+
+        it('should redirect an authenticated user without roles away from registration', async () => {
+            sessionMock.mockResolvedValue({...user, roles: []});
+
+            renderApp('/register');
+
+            await screen.findByRole('heading', {name: 'Bienvenido, wonder_user'});
+            expect(institutionsMock).not.toHaveBeenCalled();
         });
 
         it('should redirect authenticated users away from registration', async () => {

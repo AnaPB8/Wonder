@@ -11,6 +11,7 @@ const validRegisterInput = {
     email: 'student@example.com',
     password: 'a-valid-password-123',
     institutionId: '550e8400-e29b-41d4-a716-446655440000',
+    registrationIntent: 'STUDENT',
     academicIdentifier: 'UO123456',
     locale: 'es'
 };
@@ -44,19 +45,30 @@ describe('registerSchema', () => {
             expect(registerSchema.parse(validRegisterInput)).toEqual(validRegisterInput);
         });
 
-        it('should accept registration without an academic identifier', () => {
+        it('should accept teacher applicant registration without an academic identifier', () => {
             const result = registerSchema.parse({
-                ...validRegisterInput, academicIdentifier: undefined
+                ...validRegisterInput, registrationIntent: 'TEACHER_APPLICANT', academicIdentifier: undefined
             });
 
+            expect(result.registrationIntent).toBe('TEACHER_APPLICANT');
             expect(result.academicIdentifier).toBeUndefined();
+        });
+
+        it('should accept teacher applicant registration with an academic identifier', () => {
+            const result = registerSchema.parse({
+                ...validRegisterInput, registrationIntent: 'TEACHER_APPLICANT',
+                academicIdentifier: '  uo123456  '
+            });
+
+            expect(result.registrationIntent).toBe('TEACHER_APPLICANT');
+            expect(result.academicIdentifier).toBe('UO123456');
         });
 
         it('should reject an empty registration object', () => {
             expect(registerSchema.safeParse({}).success).toBe(false);
         });
 
-        it.each(['username', 'email', 'password', 'institutionId'])(
+        it.each(['username', 'email', 'password', 'institutionId', 'registrationIntent', 'academicIdentifier'])(
             'should reject registration without %s', field => {
                 expect(registerSchema.safeParse({
                     ...validRegisterInput, [field]: undefined
@@ -64,6 +76,17 @@ describe('registerSchema', () => {
             }
         );
 
+    });
+
+    describe('Registration intent validation', () => {
+
+        it.each(['TEACHER', 'ADMIN', 'UNKNOWN', '', null])(
+            'should reject invalid registration intent: %s', registrationIntent => {
+                expect(registerSchema.safeParse({
+                    ...validRegisterInput, registrationIntent
+                }).success).toBe(false);
+            }
+        );
     });
 
     describe('Username validation', () => {
@@ -229,6 +252,10 @@ describe('registerSchema', () => {
             'should reject invalid academic identifier: %s', academicIdentifier => {
                 expect(registerSchema.safeParse({
                     ...validRegisterInput, academicIdentifier
+                }).success).toBe(false);
+
+                expect(registerSchema.safeParse({
+                    ...validRegisterInput, registrationIntent: 'TEACHER_APPLICANT', academicIdentifier
                 }).success).toBe(false);
             }
         );

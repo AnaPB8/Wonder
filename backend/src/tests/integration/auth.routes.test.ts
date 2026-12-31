@@ -104,6 +104,7 @@ describe('Registration API', () => {
         email: 'Student@Example.com',
         password: 'ExamplePassword123!',
         institutionId: '11111111-1111-4111-8111-111111111111',
+        registrationIntent: 'STUDENT',
         academicIdentifier: 'uo123456'
     };
 
@@ -131,6 +132,28 @@ describe('Registration API', () => {
             expect(resendVerificationEmail).not.toHaveBeenCalled();
         });
 
+        it('should accept a teacher applicant without an academic identifier', async () => {
+            const input = {
+                ...registrationInput,
+                registrationIntent: 'TEACHER_APPLICANT',
+                academicIdentifier: undefined
+            };
+
+            const response = await post(endpoint).send(input);
+
+            expect(response.status).toBe(202);
+            expect(response.body).toEqual({code: 'REGISTRATION_REQUEST_ACCEPTED'});
+            expect(register).toHaveBeenCalledTimes(1);
+            expect(register).toHaveBeenCalledWith({
+                username: 'wonder_user',
+                email: 'student@example.com',
+                password: input.password,
+                institutionId: input.institutionId,
+                registrationIntent: 'TEACHER_APPLICANT',
+                locale: 'es'
+            });
+        });
+
         it('should pass validated and normalized data to the registration service', async () => {
             const response = await post(endpoint).send(registrationInput);
 
@@ -150,6 +173,11 @@ describe('Registration API', () => {
 
         const invalidInputs = [
             {description: 'missing required fields', input: {}},
+            {description: 'a missing registration intent', input: {...registrationInput, registrationIntent: undefined}},
+            {description: 'a missing student academic identifier', input: {...registrationInput, academicIdentifier: undefined}},
+            {description: 'an empty student academic identifier', input: {...registrationInput, academicIdentifier: '   '}},
+            {description: 'an unauthorized teacher registration intent', input: {...registrationInput, registrationIntent: 'TEACHER'}},
+            {description: 'an unauthorized admin registration intent', input: {...registrationInput, registrationIntent: 'ADMIN'}},
             {description: 'an invalid username', input: {...registrationInput, username: 'invalid username'}},
             {description: 'an invalid email', input: {...registrationInput, email: 'invalid-email'}},
             {description: 'an invalid password', input: {...registrationInput, password: 'short'}},

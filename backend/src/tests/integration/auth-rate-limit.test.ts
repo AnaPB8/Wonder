@@ -16,7 +16,9 @@ describe('Authentication rate limiting', () => {
         username: 'Wonder_User',
         email: 'student@example.com',
         password: 'ExamplePassword123!',
-        institutionId: '11111111-1111-4111-8111-111111111111'
+        institutionId: '11111111-1111-4111-8111-111111111111',
+        registrationIntent: 'STUDENT',
+        academicIdentifier: 'UO123456'
     };
 
     const verificationInput = {

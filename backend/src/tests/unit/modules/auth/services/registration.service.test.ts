@@ -21,6 +21,7 @@ describe('RegistrationService', () => {
         email: 'student@example.com',
         password: 'a-valid-password-123',
         institutionId,
+        registrationIntent: 'STUDENT',
         academicIdentifier: 'UO123456',
         locale: 'es'
     };
@@ -281,9 +282,9 @@ describe('RegistrationService', () => {
             });
         });
 
-        it('should register a user without an academic identifier', async () => {
+        it('should register a teacher applicant without an academic identifier or roles', async () => {
             await service.register({
-                ...validInput, academicIdentifier: undefined
+                ...validInput, registrationIntent: 'TEACHER_APPLICANT', academicIdentifier: undefined
             });
 
             expect(encryptField).toHaveBeenCalledTimes(1);
@@ -293,9 +294,30 @@ describe('RegistrationService', () => {
                 data: expect.objectContaining({
                     academicIdentifierEnc: null,
                     academicIdentifierHash: null,
-                    academicIdentifierHashKeyId: null
+                    academicIdentifierHashKeyId: null,
+                    status: 'PENDING_VERIFICATION'
                 })
             }));
+            expect(createUser).toHaveBeenCalledTimes(1);
+            expect(createUser.mock.calls[0]?.[0].data).not.toHaveProperty('roles');
+
+            expect(verificationMail.sendVerificationEmail).toHaveBeenCalledWith(
+                validInput.email, expect.any(String), validInput.locale
+            );
+        });
+
+        it('should not assign any roles to a teacher applicant with an academic identifier', async () => {
+            await service.register({
+                ...validInput, registrationIntent: 'TEACHER_APPLICANT'
+            });
+
+            expect(encryptField).toHaveBeenCalledTimes(2);
+            expect(generateAcademicIdentifierIndex).toHaveBeenCalledWith(
+                validInput.academicIdentifier, institutionId
+            );
+
+            expect(createUser).toHaveBeenCalledTimes(1);
+            expect(createUser.mock.calls[0]?.[0].data).not.toHaveProperty('roles');
         });
 
         // Public registration must never assign privileged roles

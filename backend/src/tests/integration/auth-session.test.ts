@@ -81,6 +81,25 @@ describe('Authentication session API', () => {
             expect(response.headers['cache-control']).toBe('no-store');
         });
 
+        it('should authenticate a verified user without roles', async () => {
+            const applicant: SessionPrincipal = {...user, roles: []};
+
+            dependencies.loginService.login.mockResolvedValueOnce({
+                token,
+                expiresAt,
+                user: applicant
+            });
+
+            const response = await post(loginEndpoint).send(credentials);
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({
+                code: 'LOGIN_SUCCESSFUL',
+                user: applicant
+            });
+            expect(response.headers['set-cookie']?.[0]).toContain(cookie);
+        });
+
         it('should pass normalized credentials to the login service', async () => {
             const response = await post(loginEndpoint).send(credentials);
 
@@ -198,6 +217,22 @@ describe('Authentication session API', () => {
             expect(response.headers['cache-control']).toBe('no-store');
             expect(dependencies.sessionService.validateSession)
                 .toHaveBeenCalledWith(token);
+        });
+
+        it('should retrieve a valid session for a user without roles', async () => {
+            const applicant: SessionPrincipal = {...user, roles: []};
+
+            dependencies.sessionService.validateSession.mockResolvedValueOnce(applicant);
+
+            const response = await request(app)
+                .get(sessionEndpoint)
+                .set('Cookie', cookie);
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({
+                code: 'SESSION_VALID',
+                user: applicant
+            });
         });
 
         it('should reject a request without an authentication cookie', async () => {

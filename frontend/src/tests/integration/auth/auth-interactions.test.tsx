@@ -57,10 +57,11 @@ const credentialFields = [
 ];
 
 const registrationFields = [
+    {label: 'Tipo de cuenta', value: 'STUDENT'},
     ...credentialFields,
     {label: 'Correo electrónico', value: 'student@example.com'},
     {label: 'Institución', value: institution.id},
-    {label: 'Identificador académico (opcional)', value: 'uo123456'},
+    {label: 'Identificador académico', value: 'uo123456'},
     {label: 'Idioma', value: 'es'},
     {label: 'Confirmar contraseña', value: password}
 ];

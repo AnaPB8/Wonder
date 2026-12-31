@@ -41,14 +41,26 @@ const academicIdentifierSchema = z.string()
     .min(1)
     .max(100);
 
-export const registerSchema = z.strictObject({
+const registrationFields = {
     username: usernameSchema,
     email: emailSchema,
     password: passwordSchema,
     institutionId: z.uuid(),
-    academicIdentifier: academicIdentifierSchema.optional(),
     locale: z.enum(['es', 'en']).default('es')
-});
+};
+
+export const registerSchema = z.discriminatedUnion('registrationIntent', [
+    z.strictObject({
+        ...registrationFields,
+        registrationIntent: z.literal('STUDENT'),
+        academicIdentifier: academicIdentifierSchema
+    }),
+    z.strictObject({
+        ...registrationFields,
+        registrationIntent: z.literal('TEACHER_APPLICANT'),
+        academicIdentifier: academicIdentifierSchema.optional()
+    })
+]);
 
 // Registration password length policy does not apply to login
 export const loginSchema = z.strictObject({

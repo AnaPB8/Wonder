@@ -36,7 +36,7 @@ export class RegistrationService {
         });
     }
 
-    // Registers a new student using previously validated input
+    // Registers a new user using previously validated input
     async register(input: RegisterInput) {
 
         const { envelopeEncryption, blindIndex } = this.security;
@@ -64,7 +64,7 @@ export class RegistrationService {
             input.email, institution.id
         );
 
-        // Protect the optional academic identifier
+        // Protect the academic identifier when provided
         const academicIdentifierEnc = input.academicIdentifier !== undefined
             ? await envelopeEncryption.encryptField(
                 userId, 'academicIdentifier',
@@ -85,7 +85,7 @@ export class RegistrationService {
         const { token, tokenHash, createdAt, expiresAt } = generateEmailVerificationToken();
 
         try {
-            // Create the user, credentials, initial role and verification token atomically
+            // Create the user, credentials, applicable role and verification token atomically
             const user = await this.prisma.user.create({
                 data: {
                     id: userId,
@@ -114,9 +114,11 @@ export class RegistrationService {
                         create: { passwordHash }
                     },
 
-                    roles: {
-                        create: { role: 'STUDENT' }
-                    },
+                    ...(input.registrationIntent === 'STUDENT' ? {
+                        roles: {
+                            create: { role: 'STUDENT' as const }
+                        }
+                    } : {}),
 
                     // Only the token hash is persisted
                     emailVerificationToken: {

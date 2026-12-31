@@ -17,14 +17,26 @@ export interface LoginInput {
     readonly password: string;
 }
 
-export interface RegistrationInput {
+export type RegistrationIntent = 'STUDENT' | 'TEACHER_APPLICANT';
+
+interface RegistrationFields {
     readonly username: string;
     readonly email: string;
     readonly password: string;
     readonly institutionId: string;
-    readonly academicIdentifier?: string;
     readonly locale?: 'es' | 'en';
 }
+
+export type RegistrationInput = RegistrationFields & (
+    {
+        readonly registrationIntent: 'STUDENT';
+        readonly academicIdentifier: string;
+    } |
+    {
+        readonly registrationIntent: 'TEACHER_APPLICANT';
+        readonly academicIdentifier?: string;
+    }
+);
 
 export interface RegistrationInstitution {
     readonly id: string;

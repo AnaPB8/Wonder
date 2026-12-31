@@ -5,7 +5,8 @@ import {
     getRegistrationInstitutions,
     register,
     type RegistrationInstitution,
-    type RegistrationInput
+    type RegistrationInput,
+    type RegistrationIntent
 } from '../api/auth.api';
 import {useLanguage} from '../../../shared/i18n/language-context';
 import {type Locale, type Messages} from '../../../shared/i18n/messages';
@@ -14,9 +15,12 @@ import {AuthLayout} from '../components/AuthLayout';
 
 import styles from '../components/AuthForm.module.css';
 
-type RegistrationError = keyof Messages['errors'] | 'passwordMismatch' | 'invalidPasswordLength';
+type RegistrationError = keyof Messages['errors']
+    | 'passwordMismatch'
+    | 'invalidPasswordLength'
+    | 'academicIdentifierRequired';
 
-// Displays the public student registration form
+// Displays the public registration form
 export function RegisterPage() {
 
     const {locale, messages} = useLanguage();
@@ -25,6 +29,8 @@ export function RegisterPage() {
     const [institutionError, setInstitutionError] = useState(false);
     const [loadAttempt, setLoadAttempt] = useState(0);
 
+    const [registrationIntent, setRegistrationIntent] =
+        useState<RegistrationIntent>('STUDENT');
     const [accountLocale, setAccountLocale] = useState<Locale | null>(null);
     const [password, setPassword] = useState('');
     const [passwordConfirmation, setPasswordConfirmation] = useState('');
@@ -86,14 +92,22 @@ export function RegisterPage() {
         const formData = new FormData(event.currentTarget);
         const academicIdentifier = String(formData.get('academicIdentifier') ?? '').trim();
 
-        const input: RegistrationInput = {
+        if (registrationIntent === 'STUDENT' && !academicIdentifier) {
+            setError('academicIdentifierRequired');
+            return;
+        }
+
+        const fields = {
             username: String(formData.get('username') ?? ''),
             email: String(formData.get('email') ?? ''),
             password,
             institutionId: String(formData.get('institutionId') ?? ''),
-            locale: accountLocale ?? locale,
-            ...(academicIdentifier ? {academicIdentifier} : {})
+            locale: accountLocale ?? locale
         };
+
+        const input: RegistrationInput = registrationIntent === 'STUDENT'
+            ? {...fields, registrationIntent, academicIdentifier}
+            : {...fields, registrationIntent, ...(academicIdentifier ? {academicIdentifier} : {})};
 
         setSubmitting(true);
 
@@ -123,7 +137,9 @@ export function RegisterPage() {
         );
     }
 
-    const errorMessage = error === 'passwordMismatch' || error === 'invalidPasswordLength'
+    const errorMessage = error === 'passwordMismatch'
+        || error === 'invalidPasswordLength'
+        || error === 'academicIdentifierRequired'
         ? messages[error]
         : error !== null ? messages.errors[error] : null;
 
@@ -147,6 +163,25 @@ export function RegisterPage() {
             ) : (
                 <form className={styles.form} onSubmit={handleSubmit}>
                     <fieldset className={styles.fields} disabled={submitting}>
+                        <div className={styles.field}>
+                            <label htmlFor="registrationIntent">{messages.registrationIntent}</label>
+                            <select
+                                id="registrationIntent"
+                                name="registrationIntent"
+                                value={registrationIntent}
+                                onChange={event => setRegistrationIntent(
+                                    event.target.value === 'TEACHER_APPLICANT' ? 'TEACHER_APPLICANT' : 'STUDENT'
+                                )}
+                            >
+                                <option value="STUDENT">{messages.registrationStudent}</option>
+                                <option value="TEACHER_APPLICANT">{messages.registrationTeacherApplicant}</option>
+                            </select>
+
+                            {registrationIntent === 'TEACHER_APPLICANT' && (
+                                <p className={styles.hint}>{messages.registrationTeacherApplicantHint}</p>
+                            )}
+                        </div>
+
                         <div className={styles.field}>
                             <label htmlFor="username">{messages.username}</label>
                             <input
@@ -190,8 +225,17 @@ export function RegisterPage() {
                         </div>
 
                         <div className={styles.field}>
-                            <label htmlFor="academicIdentifier">{messages.academicIdentifier}</label>
-                            <input id="academicIdentifier" name="academicIdentifier" type="text"/>
+                            <label htmlFor="academicIdentifier">
+                                {registrationIntent === 'STUDENT'
+                                    ? messages.academicIdentifier
+                                    : messages.academicIdentifierOptional}
+                            </label>
+                            <input
+                                id="academicIdentifier"
+                                name="academicIdentifier"
+                                type="text"
+                                required={registrationIntent === 'STUDENT'}
+                            />
                         </div>
 
                         <div className={styles.field}>

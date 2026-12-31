@@ -40,13 +40,20 @@ const user: SessionUser = {
 const registration: RegistrationInput = {
     ...credentials,
     email: 'student@example.com',
-    institutionId: institution.id
+    institutionId: institution.id,
+    registrationIntent: 'TEACHER_APPLICANT'
 };
 
 const extendedRegistration: RegistrationInput = {
     ...registration,
     academicIdentifier: 'uo123456',
     locale: 'en'
+};
+
+const studentRegistration: RegistrationInput = {
+    ...extendedRegistration,
+    registrationIntent: 'STUDENT',
+    academicIdentifier: 'uo123456'
 };
 
 const verification = {
@@ -134,7 +141,7 @@ describe('Authentication API', () => {
 
         it.each([
             {
-                description: 'registration',
+                description: 'teacher applicant registration',
                 route: '/register',
                 input: registration,
                 status: 202,
@@ -142,12 +149,20 @@ describe('Authentication API', () => {
                 execute: () => register(registration)
             },
             {
-                description: 'registration with optional fields',
+                description: 'teacher applicant registration with optional fields',
                 route: '/register',
                 input: extendedRegistration,
                 status: 202,
                 code: 'REGISTRATION_REQUEST_ACCEPTED',
                 execute: () => register(extendedRegistration)
+            },
+            {
+                description: 'student registration',
+                route: '/register',
+                input: studentRegistration,
+                status: 202,
+                code: 'REGISTRATION_REQUEST_ACCEPTED',
+                execute: () => register(studentRegistration)
             },
             {
                 description: 'email verification',
