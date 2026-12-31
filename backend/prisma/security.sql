@@ -7,8 +7,8 @@
 
 -- -----------------------------------------------------------------------------
 -- 1. APPEND-ONLY TABLES
---    The grade history, coins, and audit logs are never modified or deleted:
---    only new rows are added.
+--    Grade history, coin transactions, audit logs and the primary administrator
+--    designation cannot be updated or deleted through ordinary row operations.
 -- -----------------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION wonder_forbid_mutation() RETURNS trigger
@@ -27,6 +27,11 @@ CREATE TRIGGER coin_transaction_append_only
 
 CREATE TRIGGER audit_log_append_only
   BEFORE UPDATE OR DELETE ON "AuditLog"
+  FOR EACH ROW EXECUTE FUNCTION wonder_forbid_mutation();
+
+-- Protects the primary administrator designation
+CREATE TRIGGER primary_administrator_append_only
+  BEFORE UPDATE OR DELETE ON "PrimaryAdministrator"
   FOR EACH ROW EXECUTE FUNCTION wonder_forbid_mutation();
 
 
@@ -85,6 +90,11 @@ ALTER TABLE "AuthSession"
     "lastActivityAt" >= "createdAt"
     AND "lastActivityAt" < "expiresAt"
   );
+
+-- Primary administrator
+ALTER TABLE "PrimaryAdministrator"
+  ADD CONSTRAINT primary_administrator_singleton CHECK ("id" = 1),
+  ADD CONSTRAINT primary_administrator_role_valid CHECK ("role" = 'ADMIN');
 
 -- Teacher role requests
 ALTER TABLE "TeacherRoleRequest"

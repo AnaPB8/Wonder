@@ -108,9 +108,21 @@ model UserRole {
   userId String @db.Uuid
   role   Role
 
-  user User @relation(fields: [userId], references: [id])
+  user                 User                  @relation(fields: [userId], references: [id])
+  primaryAdministrator PrimaryAdministrator?
 
   @@id([userId, role])
+}
+
+model PrimaryAdministrator {
+  id        Int      @id @default(1)
+  userId    String   @db.Uuid
+  role      Role     @default(ADMIN)
+  createdAt DateTime @default(now())
+
+  userRole UserRole @relation(fields: [userId, role], references: [userId, role], onDelete: Restrict, onUpdate: Restrict)
+
+  @@unique([userId, role])
 }
 
 model TeacherRoleRequest {
