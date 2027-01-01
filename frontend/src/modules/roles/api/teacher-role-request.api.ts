@@ -2,15 +2,16 @@ import {getJson, postJson, patchJson} from '../../../shared/api/api-client';
 
 const TEACHER_ROLE_REQUEST_ENDPOINT = '/api/roles/teacher-requests';
 
-export type TeacherRoleRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type TeacherRoleRequestStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED';
 
-export type TeacherRoleReviewDecision = Exclude<TeacherRoleRequestStatus, 'PENDING'>;
+export type TeacherRoleReviewDecision = 'APPROVED' | 'REJECTED';
 
 export interface TeacherRoleRequest {
     readonly id: string;
     readonly status: TeacherRoleRequestStatus;
     readonly createdAt: string;
     readonly reviewedAt: string | null;
+    readonly cancelledAt: string | null;
 }
 
 export interface PendingTeacherRoleRequest extends TeacherRoleRequest {
@@ -71,6 +72,17 @@ export async function reviewTeacherRoleRequest(
     const response = await patchJson<TeacherRoleRequestResponse>(
         `${TEACHER_ROLE_REQUEST_ENDPOINT}/${encodeURIComponent(requestId)}`,
         {decision}
+    );
+
+    return response.request;
+}
+
+// Cancels a pending teacher role request owned by the authenticated user
+export async function cancelTeacherRoleRequest(requestId: string): Promise<TeacherRoleRequest> {
+
+    const response = await patchJson<TeacherRoleRequestResponse>(
+        `${TEACHER_ROLE_REQUEST_ENDPOINT}/${encodeURIComponent(requestId)}/cancel`,
+        {}
     );
 
     return response.request;

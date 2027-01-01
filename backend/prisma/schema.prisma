@@ -36,6 +36,7 @@ enum TeacherRoleRequestStatus {
   PENDING
   APPROVED
   REJECTED
+  CANCELLED
 }
 
 enum ClassroomRole {
@@ -132,6 +133,7 @@ model TeacherRoleRequest {
   status          TeacherRoleRequestStatus @default(PENDING)
   createdAt       DateTime                 @default(now())
   reviewedAt      DateTime?
+  cancelledAt     DateTime?
 
   requester User  @relation("TeacherRoleRequester", fields: [requesterUserId], references: [id], onDelete: Restrict)
   reviewer  User? @relation("TeacherRoleReviewer", fields: [reviewerUserId], references: [id], onDelete: Restrict)

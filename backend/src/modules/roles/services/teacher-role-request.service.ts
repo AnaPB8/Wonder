@@ -15,7 +15,8 @@ const REQUEST_SELECT = {
     id: true,
     status: true,
     createdAt: true,
-    reviewedAt: true
+    reviewedAt: true,
+    cancelledAt: true
 } satisfies Prisma.TeacherRoleRequestSelect;
 
 const PENDING_REQUEST_SELECT = {
@@ -53,6 +54,7 @@ export class TeacherRoleRequestError extends Error {
             | 'TEACHER_ROLE_REQUEST_ALREADY_PENDING'
             | 'TEACHER_ROLE_REQUEST_NOT_FOUND'
             | 'TEACHER_ROLE_REQUEST_ALREADY_REVIEWED'
+            | 'TEACHER_ROLE_REQUEST_NOT_PENDING'
             | 'TEACHER_ROLE_REQUESTER_UNAVAILABLE'
     ) {
         super(code);
@@ -173,6 +175,10 @@ export class TeacherRoleRequestService {
                 throw new TeacherRoleRequestError('INSUFFICIENT_PERMISSIONS');
             }
 
+            if (request.status === 'CANCELLED') {
+                throw new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_PENDING');
+            }
+
             if (request.status !== 'PENDING') {
                 throw new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_ALREADY_REVIEWED');
             }
@@ -202,7 +208,7 @@ export class TeacherRoleRequestService {
             });
 
             if (updated.count !== 1) {
-                throw new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_ALREADY_REVIEWED');
+                throw new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_PENDING');
             }
 
             if (decision === 'APPROVED') {
@@ -221,6 +227,69 @@ export class TeacherRoleRequestService {
                     action: decision === 'APPROVED'
                         ? 'TEACHER_ROLE_REQUEST_APPROVED'
                         : 'TEACHER_ROLE_REQUEST_REJECTED',
+                    targetType: 'TeacherRoleRequest',
+                    targetId: request.id,
+                    outcome: 'SUCCESS'
+                },
+                select: {id: true}
+            });
+
+            return tx.teacherRoleRequest.findUniqueOrThrow({
+                where: {id: request.id},
+                select: REQUEST_SELECT
+            });
+        });
+    }
+
+    // Cancels a pending request owned by the authenticated user
+    async cancelRequest(
+        userId: string,
+        requestId: string
+    ): Promise<TeacherRoleRequestSummary> {
+
+        return this.runTransaction(async tx => {
+
+            await this.getActiveAccount(tx, userId);
+
+            const request = await tx.teacherRoleRequest.findFirst({
+                where: {
+                    id: requestId,
+                    requesterUserId: userId
+                },
+                select: {
+                    id: true,
+                    status: true
+                }
+            });
+
+            if (!request) {
+                throw new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_FOUND');
+            }
+
+            if (request.status !== 'PENDING') {
+                throw new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_PENDING');
+            }
+
+            const updated = await tx.teacherRoleRequest.updateMany({
+                where: {
+                    id: request.id,
+                    requesterUserId: userId,
+                    status: 'PENDING'
+                },
+                data: {
+                    status: 'CANCELLED',
+                    cancelledAt: new Date()
+                }
+            });
+
+            if (updated.count !== 1) {
+                throw new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_PENDING');
+            }
+
+            await tx.auditLog.create({
+                data: {
+                    actorUserId: userId,
+                    action: 'TEACHER_ROLE_REQUEST_CANCELLED',
                     targetType: 'TeacherRoleRequest',
                     targetId: request.id,
                     outcome: 'SUCCESS'

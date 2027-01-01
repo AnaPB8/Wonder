@@ -38,7 +38,13 @@
 }
 
 .actions {
+    display: grid;
+    gap: var(--space-sm);
     width: 100%;
+}
+
+.rolesLink {
+    text-align: center;
 }
 
 .error {

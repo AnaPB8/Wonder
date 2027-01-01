@@ -19,6 +19,7 @@ describe('Teacher role request API', () => {
     const institutionId = '44444444-4444-4444-8444-444444444444';
 
     const reviewEndpoint = `${endpoint}/${requestId}`;
+    const cancelEndpoint = `${reviewEndpoint}/cancel`;
 
     // Example session token used only for testing
     const token = Buffer.alloc(32, 1).toString('base64url');
@@ -54,7 +55,8 @@ describe('Teacher role request API', () => {
         id: requestId,
         status: 'PENDING' as const,
         createdAt: new Date('2027-01-01T12:00:00.000Z'),
-        reviewedAt: null
+        reviewedAt: null,
+        cancelledAt: null
     };
 
     const approvedRequest = {
@@ -67,6 +69,12 @@ describe('Teacher role request API', () => {
         ...pendingRequest,
         status: 'REJECTED' as const,
         reviewedAt: new Date('2027-01-01T13:00:00.000Z')
+    };
+
+    const cancelledRequest = {
+        ...pendingRequest,
+        status: 'CANCELLED' as const,
+        cancelledAt: new Date('2027-01-01T13:00:00.000Z')
     };
 
     const pendingRequestWithRequester = {
@@ -95,6 +103,12 @@ describe('Teacher role request API', () => {
         ...rejectedRequest,
         createdAt: rejectedRequest.createdAt.toISOString(),
         reviewedAt: rejectedRequest.reviewedAt.toISOString()
+    };
+
+    const cancelledResponse = {
+        ...cancelledRequest,
+        createdAt: cancelledRequest.createdAt.toISOString(),
+        cancelledAt: cancelledRequest.cancelledAt.toISOString()
     };
 
     const pendingResponseWithRequester = {
@@ -126,6 +140,12 @@ describe('Teacher role request API', () => {
             method: 'patch',
             path: reviewEndpoint,
             serviceMethod: 'reviewRequest'
+        },
+        {
+            description: 'request cancellation',
+            method: 'patch',
+            path: cancelEndpoint,
+            serviceMethod: 'cancelRequest'
         }
     ] as const;
 
@@ -143,6 +163,7 @@ describe('Teacher role request API', () => {
             pendingRequestWithRequester
         ]);
         dependencies.teacherRoleRequestService.reviewRequest.mockResolvedValue(approvedRequest);
+        dependencies.teacherRoleRequestService.cancelRequest.mockResolvedValue(cancelledRequest);
 
         app = createApp(dependencies, applicationUrl);
     });
@@ -178,6 +199,7 @@ describe('Teacher role request API', () => {
         expect(dependencies.teacherRoleRequestService.listOwnRequests).not.toHaveBeenCalled();
         expect(dependencies.teacherRoleRequestService.listPendingRequests).not.toHaveBeenCalled();
         expect(dependencies.teacherRoleRequestService.reviewRequest).not.toHaveBeenCalled();
+        expect(dependencies.teacherRoleRequestService.cancelRequest).not.toHaveBeenCalled();
     }
 
     describe('Authentication', () => {
@@ -337,6 +359,15 @@ describe('Teacher role request API', () => {
             expect(response.body).toEqual({
                 requests: [approvedResponse]
             });
+        });
+
+        it('should return previously cancelled requests', async () => {
+            dependencies.teacherRoleRequestService.listOwnRequests.mockResolvedValueOnce([
+                cancelledRequest
+            ]);
+            const response = await get(endpoint);
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({requests: [cancelledResponse]});
         });
 
         it('should derive the requester identifier exclusively from the session', async () => {
@@ -512,6 +543,7 @@ describe('Teacher role request API', () => {
         it.each([
             {description: 'an empty object', body: {}},
             {description: 'a pending decision', body: {decision: 'PENDING'}},
+            {description: 'a cancelled decision', body: {decision: 'CANCELLED'}},
             {description: 'an unknown decision', body: {decision: 'INVALID'}},
             {description: 'a lowercase decision', body: {decision: 'approved'}},
             {description: 'a numerical decision', body: {decision: 1}},
@@ -561,6 +593,11 @@ describe('Teacher role request API', () => {
                 status: 409
             },
             {
+                description: 'the request is no longer pending',
+                code: 'TEACHER_ROLE_REQUEST_NOT_PENDING',
+                status: 409
+            },
+            {
                 description: 'the requester is unavailable',
                 code: 'TEACHER_ROLE_REQUESTER_UNAVAILABLE',
                 status: 409
@@ -584,6 +621,74 @@ describe('Teacher role request API', () => {
         });
     });
 
+    describe('Request cancellation', () => {
+
+        it.each([
+            {description: 'a user without roles', account: applicant},
+            {description: 'a student', account: student},
+            {description: 'a teacher', account: teacher},
+            {description: 'an administrator', account: administrator}
+        ])('should allow cancellation by $description', async ({account}) => {
+            dependencies.sessionService.validateSession.mockResolvedValueOnce(account);
+
+            const response = await patch(cancelEndpoint);
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({request: cancelledResponse});
+            expect(response.headers['cache-control']).toBe('no-store');
+            expect(dependencies.teacherRoleRequestService.cancelRequest)
+                .toHaveBeenCalledTimes(1);
+            expect(dependencies.teacherRoleRequestService.cancelRequest)
+                .toHaveBeenCalledWith(account.userId, requestId);
+            expect(dependencies.teacherRoleRequestService.reviewRequest).not.toHaveBeenCalled();
+        });
+
+        it('should accept an empty request body', async () => {
+            const response = await patch(cancelEndpoint).send({});
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({request: cancelledResponse});
+            expect(dependencies.teacherRoleRequestService.cancelRequest)
+                .toHaveBeenCalledWith(userId, requestId);
+        });
+
+        it('should reject an invalid request identifier', async () => {
+            const response = await patch(`${endpoint}/invalid-id/cancel`);
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({code: 'INVALID_TEACHER_ROLE_CANCELLATION_INPUT'});
+            expectNoServiceCalls();
+        });
+
+        it.each([
+            {description: 'a requester identifier', body: {requesterUserId: reviewerId}},
+            {description: 'a user identifier', body: {userId: reviewerId}},
+            {description: 'a decision', body: {decision: 'CANCELLED'}},
+            {description: 'a cancellation date', body: {cancelledAt: '2027-01-01T13:00:00.000Z'}},
+            {description: 'a role', body: {role: 'TEACHER'}}
+        ])('should reject cancellation input containing $description', async ({body}) => {
+            const response = await patch(cancelEndpoint).send(body);
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({code: 'INVALID_TEACHER_ROLE_CANCELLATION_INPUT'});
+            expectNoServiceCalls();
+        });
+
+        it.each([
+            {code: 'TEACHER_ROLE_REQUEST_NOT_FOUND', status: 404},
+            {code: 'TEACHER_ROLE_REQUEST_NOT_PENDING', status: 409}
+        ] as const)('should return the corresponding error for $code', async ({code, status}) => {
+            dependencies.teacherRoleRequestService.cancelRequest.mockRejectedValueOnce(
+                new TeacherRoleRequestError(code)
+            );
+
+            const response = await patch(cancelEndpoint);
+
+            expect(response.status).toBe(status);
+            expect(response.body).toEqual({code});
+        });
+    });
+
     describe('Account and permission changes', () => {
 
         it.each(operations)('should reject $description when the account is no longer available', async ({
@@ -600,7 +705,7 @@ describe('Teacher role request API', () => {
                 .set('Origin', applicationUrl)
                 .set('Cookie', cookie);
 
-            if (method === 'patch') {
+            if (path === reviewEndpoint) {
                 operation.send({decision: 'APPROVED'});
             }
 
@@ -628,7 +733,8 @@ describe('Teacher role request API', () => {
 
         const modifyingOperations = [
             {description: 'request creation', method: 'post', path: endpoint},
-            {description: 'request review', method: 'patch', path: reviewEndpoint}
+            {description: 'request review', method: 'patch', path: reviewEndpoint},
+            {description: 'request cancellation', method: 'patch', path: cancelEndpoint}
         ] as const;
 
         it.each(modifyingOperations)('should reject $description from an untrusted origin', async ({method, path}) => {
@@ -674,7 +780,7 @@ describe('Teacher role request API', () => {
                 .set('Origin', applicationUrl)
                 .set('Cookie', cookie);
 
-            if (method === 'patch') {
+            if (path === reviewEndpoint) {
                 operation.send({decision: 'APPROVED'});
             }
 

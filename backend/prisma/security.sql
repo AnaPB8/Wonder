@@ -103,12 +103,21 @@ ALTER TABLE "TeacherRoleRequest"
       "status" = 'PENDING'
       AND "reviewerUserId" IS NULL
       AND "reviewedAt" IS NULL
+      AND "cancelledAt" IS NULL
     )
     OR
     (
       "status" IN ('APPROVED', 'REJECTED')
       AND "reviewerUserId" IS NOT NULL
       AND "reviewedAt" IS NOT NULL
+      AND "cancelledAt" IS NULL
+    )
+    OR
+    (
+      "status" = 'CANCELLED'
+      AND "reviewerUserId" IS NULL
+      AND "reviewedAt" IS NULL
+      AND "cancelledAt" IS NOT NULL
     )
   ),
   ADD CONSTRAINT teacher_role_request_no_self_review CHECK (
@@ -118,6 +127,10 @@ ALTER TABLE "TeacherRoleRequest"
   ADD CONSTRAINT teacher_role_request_review_date_valid CHECK (
     "reviewedAt" IS NULL
     OR "reviewedAt" >= "createdAt"
+  ),
+  ADD CONSTRAINT teacher_role_request_cancel_date_valid CHECK (
+    "cancelledAt" IS NULL
+    OR "cancelledAt" >= "createdAt"
   );
 
 -- Classrooms

@@ -1,9 +1,10 @@
 import {useState} from 'react';
-import {Navigate} from 'react-router';
+import {Link, Navigate} from 'react-router';
 
 import {useAuth} from '../context/auth-context';
 import {useLanguage} from '../../../shared/i18n/language-context';
 import {BrandLogo} from '../../../shared/components/BrandLogo';
+import {teacherRoleRequestMessages} from '../../roles/i18n/teacher-role-request.messages';
 
 import styles from './DashboardPage.module.css';
 import formStyles from '../components/AuthForm.module.css';
@@ -12,7 +13,7 @@ import formStyles from '../components/AuthForm.module.css';
 export function DashboardPage() {
 
     const {state, signOut} = useAuth();
-    const {messages} = useLanguage();
+    const {locale, messages} = useLanguage();
 
     const [submitting, setSubmitting] = useState(false);
     const [error, setError] = useState(false);
@@ -50,6 +51,13 @@ export function DashboardPage() {
                 </h2>
 
                 <div className={styles.actions}>
+                    <Link
+                        className={styles.rolesLink}
+                        to="/roles/teacher-requests"
+                    >
+                        {teacherRoleRequestMessages[locale].title}
+                    </Link>
+
                     <button
                         className={formStyles.submit}
                         type="button"

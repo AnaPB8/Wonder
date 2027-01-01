@@ -1,0 +1,1 @@
+ALTER TYPE "TeacherRoleRequestStatus" ADD VALUE 'CANCELLED';

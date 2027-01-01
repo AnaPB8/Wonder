@@ -36,7 +36,8 @@ export function createMockAuthDependencies() {
             requestRole: vi.fn<TeacherRoleRequestService['requestRole']>(),
             listOwnRequests: vi.fn<TeacherRoleRequestService['listOwnRequests']>(),
             listPendingRequests: vi.fn<TeacherRoleRequestService['listPendingRequests']>(),
-            reviewRequest: vi.fn<TeacherRoleRequestService['reviewRequest']>()
+            reviewRequest: vi.fn<TeacherRoleRequestService['reviewRequest']>(),
+            cancelRequest: vi.fn<TeacherRoleRequestService['cancelRequest']>()
         }
     };
 }

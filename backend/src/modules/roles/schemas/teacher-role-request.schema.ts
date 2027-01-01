@@ -12,3 +12,6 @@ export const teacherRoleRequestParamsSchema = z.strictObject({
 export const reviewTeacherRoleRequestSchema = z.strictObject({
     decision: z.enum(['APPROVED', 'REJECTED'])
 });
+
+// Request cancellation does not require user-provided data
+export const cancelTeacherRoleRequestSchema = z.strictObject({}).optional();

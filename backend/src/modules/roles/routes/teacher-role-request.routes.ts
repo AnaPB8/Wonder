@@ -3,7 +3,8 @@ import {Router, type Response} from 'express';
 import {
     createTeacherRoleRequestSchema,
     teacherRoleRequestParamsSchema,
-    reviewTeacherRoleRequestSchema
+    reviewTeacherRoleRequestSchema,
+    cancelTeacherRoleRequestSchema
 } from '../schemas/teacher-role-request.schema.js';
 import {
     TeacherRoleRequestError,
@@ -16,7 +17,7 @@ import {createRequireAnyRole} from '../../auth/middleware/auth-role.middleware.j
 
 export interface TeacherRoleRequestRouterDependencies {
     readonly teacherRoleRequestService: Pick<TeacherRoleRequestService,
-        'requestRole' | 'listOwnRequests' | 'listPendingRequests' | 'reviewRequest'>;
+        'requestRole' | 'listOwnRequests' | 'listPendingRequests' | 'reviewRequest' | 'cancelRequest'>;
     readonly sessionService: Pick<SessionService, 'validateSession'>;
     readonly sessionCookie: SessionCookie;
 }
@@ -28,6 +29,7 @@ const ERROR_STATUS: Record<TeacherRoleRequestError['code'], number> = {
     TEACHER_ROLE_REQUEST_ALREADY_PENDING: 409,
     TEACHER_ROLE_REQUEST_NOT_FOUND: 404,
     TEACHER_ROLE_REQUEST_ALREADY_REVIEWED: 409,
+    TEACHER_ROLE_REQUEST_NOT_PENDING: 409,
     TEACHER_ROLE_REQUESTER_UNAVAILABLE: 409
 };
 
@@ -116,6 +118,27 @@ export function createTeacherRoleRequestRouter(
                 result.data.decision
             );
 
+            res.status(200).json({request});
+        } catch (error) {
+            handleTeacherRoleRequestError(error, res);
+        }
+    });
+
+    // Cancels a pending teacher role request owned by the authenticated user
+    router.patch('/:requestId/cancel', async (req, res) => {
+        const params = teacherRoleRequestParamsSchema.safeParse(req.params);
+        const result = cancelTeacherRoleRequestSchema.safeParse(req.body);
+
+        if (!params.success || !result.success) {
+            res.status(400).json({code: 'INVALID_TEACHER_ROLE_CANCELLATION_INPUT'});
+            return;
+        }
+
+        try {
+            const request = await teacherRoleRequestService.cancelRequest(
+                getAuthenticatedUserId(res),
+                params.data.requestId
+            );
             res.status(200).json({request});
         } catch (error) {
             handleTeacherRoleRequestError(error, res);

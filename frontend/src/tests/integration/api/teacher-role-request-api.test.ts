@@ -5,6 +5,7 @@ import {
     getOwnTeacherRoleRequests,
     getPendingTeacherRoleRequests,
     reviewTeacherRoleRequest,
+    cancelTeacherRoleRequest,
     type TeacherRoleRequest,
     type PendingTeacherRoleRequest
 } from '../../../modules/roles/api/teacher-role-request.api';
@@ -21,7 +22,8 @@ const pendingRequest: TeacherRoleRequest = {
     id: requestId,
     status: 'PENDING',
     createdAt: '2027-01-01T12:00:00.000Z',
-    reviewedAt: null
+    reviewedAt: null,
+    cancelledAt: null
 };
 
 const approvedRequest: TeacherRoleRequest = {
@@ -34,6 +36,12 @@ const rejectedRequest: TeacherRoleRequest = {
     ...pendingRequest,
     status: 'REJECTED',
     reviewedAt: '2027-01-01T13:00:00.000Z'
+};
+
+const cancelledRequest: TeacherRoleRequest = {
+    ...pendingRequest,
+    status: 'CANCELLED',
+    cancelledAt: '2027-01-01T13:00:00.000Z'
 };
 
 const pendingRequestWithRequester: PendingTeacherRoleRequest = {
@@ -125,6 +133,10 @@ describe('Teacher role request API', () => {
                 requests: [approvedRequest, rejectedRequest]
             },
             {
+                description: 'previously cancelled requests',
+                requests: [cancelledRequest]
+            },
+            {
                 description: 'an empty request history',
                 requests: []
             }
@@ -197,6 +209,29 @@ describe('Teacher role request API', () => {
         });
     });
 
+    describe('Request cancellation', () => {
+
+        it('should cancel a pending request without sending user-provided data', async () => {
+            mockResponse({request: cancelledRequest});
+
+            await expect(cancelTeacherRoleRequest(requestId)).resolves.toEqual(cancelledRequest);
+
+            expectRequest(`/${requestId}/cancel`, 'PATCH', {});
+        });
+
+        it('should encode the request identifier as a URL component', async () => {
+            mockResponse({code: 'INVALID_TEACHER_ROLE_CANCELLATION_INPUT'}, 400);
+
+            await expect(cancelTeacherRoleRequest('invalid/id'))
+                .rejects.toMatchObject({
+                    status: 400,
+                    code: 'INVALID_TEACHER_ROLE_CANCELLATION_INPUT'
+                });
+
+            expectRequest('/invalid%2Fid/cancel', 'PATCH', {});
+        });
+    });
+
     describe('API errors', () => {
 
         it.each([
@@ -247,6 +282,24 @@ describe('Teacher role request API', () => {
                 status: 400,
                 code: 'INVALID_TEACHER_ROLE_REVIEW_INPUT',
                 execute: () => reviewTeacherRoleRequest(requestId, 'APPROVED')
+            },
+            {
+                description: 'a cancellation of a request that does not belong to the user',
+                status: 404,
+                code: 'TEACHER_ROLE_REQUEST_NOT_FOUND',
+                execute: () => cancelTeacherRoleRequest(requestId)
+            },
+            {
+                description: 'a request that is no longer pending',
+                status: 409,
+                code: 'TEACHER_ROLE_REQUEST_NOT_PENDING',
+                execute: () => cancelTeacherRoleRequest(requestId)
+            },
+            {
+                description: 'invalid cancellation input',
+                status: 400,
+                code: 'INVALID_TEACHER_ROLE_CANCELLATION_INPUT',
+                execute: () => cancelTeacherRoleRequest(requestId)
             },
             {
                 description: 'an unexpected server error',

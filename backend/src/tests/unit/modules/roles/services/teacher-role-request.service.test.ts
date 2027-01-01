@@ -36,14 +36,16 @@ describe('TeacherRoleRequestService', () => {
         id: requestId,
         status: 'PENDING',
         createdAt: new Date('2027-01-01T12:00:00.000Z'),
-        reviewedAt: null
+        reviewedAt: null,
+        cancelledAt: null
     };
 
     const rejectedRequest = {
         id: '33333333-3333-4333-8333-333333333333',
         status: 'REJECTED',
         createdAt: new Date('2026-12-30T12:00:00.000Z'),
-        reviewedAt: new Date('2026-12-31T12:00:00.000Z')
+        reviewedAt: new Date('2026-12-31T12:00:00.000Z'),
+        cancelledAt: null
     };
 
     const approvedRequest = {
@@ -56,6 +58,12 @@ describe('TeacherRoleRequestService', () => {
         ...pendingRequest,
         status: 'REJECTED',
         reviewedAt: new Date('2027-01-01T13:00:00.000Z')
+    };
+
+    const cancelledRequest = {
+        ...pendingRequest,
+        status: 'CANCELLED',
+        cancelledAt: new Date('2027-01-01T13:00:00.000Z')
     };
 
     const pendingRequestWithRequester = {
@@ -92,7 +100,8 @@ describe('TeacherRoleRequestService', () => {
         id: true,
         status: true,
         createdAt: true,
-        reviewedAt: true
+        reviewedAt: true,
+        cancelledAt: true
     };
 
     const pendingRequestSelect = {
@@ -332,6 +341,12 @@ describe('TeacherRoleRequestService', () => {
                 expect.any(Function),
                 {isolationLevel: Prisma.TransactionIsolationLevel.Serializable}
             );
+        });
+
+        it('should include cancelled requests in the request history', async () => {
+            tx.teacherRoleRequest.findMany.mockResolvedValueOnce([cancelledRequest]);
+
+            await expect(service.listOwnRequests(userId)).resolves.toEqual([cancelledRequest]);
         });
 
         it('should return an empty history when no requests exist', async () => {
@@ -702,6 +717,20 @@ describe('TeacherRoleRequestService', () => {
             expect(tx.auditLog.create).not.toHaveBeenCalled();
         });
 
+        it.each(['APPROVED', 'REJECTED'] as const)('should prevent the %s decision on a cancelled request', async decision => {
+            tx.teacherRoleRequest.findUnique.mockResolvedValueOnce({
+                ...reviewableRequest,
+                status: 'CANCELLED'
+            });
+
+            await expect(service.reviewRequest(reviewerId, requestId, decision))
+                .rejects.toThrow(new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_PENDING'));
+
+            expect(tx.teacherRoleRequest.updateMany).not.toHaveBeenCalled();
+            expect(tx.userRole.create).not.toHaveBeenCalled();
+            expect(tx.auditLog.create).not.toHaveBeenCalled();
+        });
+
         const unavailableRequesters = [
             {
                 description: 'a requester pending verification',
@@ -796,15 +825,176 @@ describe('TeacherRoleRequestService', () => {
             expect(tx.auditLog.create).toHaveBeenCalledTimes(1);
         });
 
-        it('should not grant the teacher role if the request has been reviewed concurrently', async () => {
+        it('should not grant the teacher role if the request has been reviewed or cancelled concurrently', async () => {
             tx.teacherRoleRequest.updateMany.mockResolvedValueOnce({count: 0});
 
             await expect(service.reviewRequest(reviewerId, requestId, 'APPROVED'))
-                .rejects.toThrow(new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_ALREADY_REVIEWED'));
+                .rejects.toThrow(new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_PENDING'));
 
             expect(tx.userRole.create).not.toHaveBeenCalled();
             expect(tx.auditLog.create).not.toHaveBeenCalled();
             expect(tx.teacherRoleRequest.findUniqueOrThrow).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('Request cancellation', () => {
+
+        beforeEach(() => {
+            tx.teacherRoleRequest.findFirst.mockResolvedValue({id: requestId, status: 'PENDING'});
+            tx.teacherRoleRequest.findUniqueOrThrow.mockResolvedValue(cancelledRequest);
+        });
+
+        it.each([
+            {description: 'a user without roles', roles: []},
+            {description: 'a student', roles: [{role: 'STUDENT'}]},
+            {description: 'a teacher', roles: [{role: 'TEACHER'}]},
+            {description: 'an administrator', roles: [{role: 'ADMIN'}]}
+        ])('should allow $description to cancel their own pending request', async ({roles}) => {
+            tx.user.findUnique.mockResolvedValueOnce({...activeAccount, roles});
+
+            await expect(service.cancelRequest(userId, requestId)).resolves.toEqual(cancelledRequest);
+
+            expect(tx.user.findUnique).toHaveBeenCalledWith({
+                where: {id: userId},
+                select: accountSelect
+            });
+            expect(tx.teacherRoleRequest.findFirst).toHaveBeenCalledWith({
+                where: {id: requestId, requesterUserId: userId},
+                select: {id: true, status: true}
+            });
+            expect(tx.teacherRoleRequest.updateMany).toHaveBeenCalledTimes(1);
+            expect(tx.teacherRoleRequest.updateMany).toHaveBeenCalledWith({
+                where: {id: requestId, requesterUserId: userId, status: 'PENDING'},
+                data: {status: 'CANCELLED', cancelledAt: expect.any(Date)}
+            });
+            expect(tx.auditLog.create).toHaveBeenCalledTimes(1);
+            expect(tx.auditLog.create).toHaveBeenCalledWith({
+                data: {
+                    actorUserId: userId,
+                    action: 'TEACHER_ROLE_REQUEST_CANCELLED',
+                    targetType: 'TeacherRoleRequest',
+                    targetId: requestId,
+                    outcome: 'SUCCESS'
+                },
+                select: {id: true}
+            });
+            expect(tx.teacherRoleRequest.findUniqueOrThrow).toHaveBeenCalledWith({
+                where: {id: requestId},
+                select: requestSelect
+            });
+            expect(tx.userRole.create).not.toHaveBeenCalled();
+            expect(prisma.$transaction).toHaveBeenCalledWith(
+                expect.any(Function),
+                {isolationLevel: Prisma.TransactionIsolationLevel.Serializable}
+            );
+        });
+
+        it.each([
+            {description: 'a nonexistent account', account: null},
+            {description: 'a suspended account', account: {...activeAccount, status: 'SUSPENDED'}},
+            {description: 'a deactivated account', account: {...activeAccount, status: 'DEACTIVATED'}},
+            {
+                description: 'an account pending verification',
+                account: {...activeAccount, status: 'PENDING_VERIFICATION', emailVerifiedAt: null}
+            },
+            {
+                description: 'an account without email verification',
+                account: {...activeAccount, emailVerifiedAt: null}
+            }
+        ])('should reject cancellation for $description', async ({account}) => {
+            tx.user.findUnique.mockResolvedValueOnce(account);
+
+            await expect(service.cancelRequest(userId, requestId))
+                .rejects.toThrow(new TeacherRoleRequestError('AUTHENTICATION_REQUIRED'));
+
+            expect(tx.teacherRoleRequest.findFirst).not.toHaveBeenCalled();
+            expect(tx.teacherRoleRequest.updateMany).not.toHaveBeenCalled();
+            expect(tx.auditLog.create).not.toHaveBeenCalled();
+        });
+
+        it('should not disclose or cancel requests that do not belong to the user', async () => {
+            tx.teacherRoleRequest.findFirst.mockResolvedValueOnce(null);
+
+            await expect(service.cancelRequest(userId, requestId))
+                .rejects.toThrow(new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_FOUND'));
+
+            expect(tx.teacherRoleRequest.findFirst).toHaveBeenCalledWith({
+                where: {id: requestId, requesterUserId: userId},
+                select: {id: true, status: true}
+            });
+            expect(tx.teacherRoleRequest.updateMany).not.toHaveBeenCalled();
+            expect(tx.auditLog.create).not.toHaveBeenCalled();
+        });
+
+        it.each(['APPROVED', 'REJECTED', 'CANCELLED'])('should reject cancellation of a request with status %s', async status => {
+            tx.teacherRoleRequest.findFirst.mockResolvedValueOnce({id: requestId, status});
+
+            await expect(service.cancelRequest(userId, requestId))
+                .rejects.toThrow(new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_PENDING'));
+
+            expect(tx.teacherRoleRequest.updateMany).not.toHaveBeenCalled();
+            expect(tx.userRole.create).not.toHaveBeenCalled();
+            expect(tx.auditLog.create).not.toHaveBeenCalled();
+        });
+
+        it('should reject cancellation if the request is no longer pending at update time', async () => {
+            tx.teacherRoleRequest.updateMany.mockResolvedValueOnce({count: 0});
+
+            await expect(service.cancelRequest(userId, requestId))
+                .rejects.toThrow(new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_PENDING'));
+
+            expect(tx.userRole.create).not.toHaveBeenCalled();
+            expect(tx.auditLog.create).not.toHaveBeenCalled();
+            expect(tx.teacherRoleRequest.findUniqueOrThrow).not.toHaveBeenCalled();
+        });
+
+        it('should recheck the request after a concurrent database conflict', async () => {
+            const conflict = new Prisma.PrismaClientKnownRequestError('Transaction conflict', {
+                code: 'P2034',
+                clientVersion: 'test'
+            });
+            tx.teacherRoleRequest.findFirst
+                .mockResolvedValueOnce({id: requestId, status: 'PENDING'})
+                .mockResolvedValueOnce({id: requestId, status: 'APPROVED'});
+            tx.teacherRoleRequest.updateMany.mockRejectedValueOnce(conflict);
+
+            await expect(service.cancelRequest(userId, requestId))
+                .rejects.toThrow(new TeacherRoleRequestError('TEACHER_ROLE_REQUEST_NOT_PENDING'));
+
+            expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+            expect(tx.user.findUnique).toHaveBeenCalledTimes(2);
+            expect(tx.teacherRoleRequest.findFirst).toHaveBeenCalledTimes(2);
+            expect(tx.teacherRoleRequest.updateMany).toHaveBeenCalledTimes(1);
+            expect(tx.auditLog.create).not.toHaveBeenCalled();
+        });
+
+        it('should propagate audit logging errors without returning a successful cancellation', async () => {
+            const error = new Error('Unexpected database error');
+            tx.auditLog.create.mockRejectedValueOnce(error);
+
+            await expect(service.cancelRequest(userId, requestId)).rejects.toBe(error);
+
+            expect(tx.teacherRoleRequest.findUniqueOrThrow).not.toHaveBeenCalled();
+            expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+        });
+
+        it('should allow a new request when a previous request is cancelled', async () => {
+            await expect(service.cancelRequest(userId, requestId)).resolves.toEqual(cancelledRequest);
+            const newRequest = {...pendingRequest, id: '66666666-6666-4666-8666-666666666666'};
+            tx.teacherRoleRequest.findFirst.mockResolvedValueOnce(null);
+            tx.teacherRoleRequest.create.mockResolvedValueOnce(newRequest);
+
+            await expect(service.requestRole(userId)).resolves.toEqual(newRequest);
+
+            expect(tx.teacherRoleRequest.findFirst).toHaveBeenLastCalledWith({
+                where: {requesterUserId: userId, status: 'PENDING'},
+                select: {id: true}
+            });
+            expect(tx.teacherRoleRequest.create).toHaveBeenCalledTimes(1);
+            expect(tx.teacherRoleRequest.create).toHaveBeenCalledWith({
+                data: {requesterUserId: userId},
+                select: requestSelect
+            });
         });
     });
 

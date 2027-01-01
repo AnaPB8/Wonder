@@ -8,6 +8,7 @@ import {RegisterPage} from './modules/auth/pages/RegisterPage';
 import {VerifyEmailPage} from './modules/auth/pages/VerifyEmailPage';
 import {ResendVerificationPage} from './modules/auth/pages/ResendVerificationPage';
 import {DashboardPage} from './modules/auth/pages/DashboardPage';
+import {TeacherRoleRequestsPage} from './modules/roles/pages/TeacherRoleRequestsPage';
 import {LanguageProvider} from './shared/i18n/LanguageProvider';
 import {LanguageSelector} from './shared/i18n/LanguageSelector';
 import {useLanguage} from './shared/i18n/language-context';
@@ -87,6 +88,7 @@ function AppRoutes() {
 
             <Route element={<RequireAuthentication/>}>
                 <Route path="/dashboard" element={<DashboardPage/>}/>
+                <Route path="/roles/teacher-requests" element={<TeacherRoleRequestsPage/>}/>
             </Route>
 
             <Route path="*" element={<Navigate to="/" replace/>}/>
