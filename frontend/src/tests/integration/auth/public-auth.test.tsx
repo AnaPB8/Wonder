@@ -86,7 +86,7 @@ async function fillRegistration(
 ) {
     await screen.findByRole('option', {name: 'Example University (EXAMPLE)'});
 
-    fireEvent.change(screen.getByLabelText('Tipo de cuenta'), {target: {value: registrationIntent}});
+    fireEvent.change(screen.getByLabelText('¿Quieres utilizar Wonder como estudiante?'), {target: {value: registrationIntent}});
     fireEvent.change(screen.getByLabelText('Nombre de usuario'), {target: {value: 'Wonder_User'}});
     fireEvent.change(screen.getByLabelText('Correo electrónico'), {target: {value: 'student@example.com'}});
     fireEvent.change(screen.getByLabelText('Institución'), {target: {value: institution.id}});
@@ -266,6 +266,27 @@ describe('Public authentication flow', () => {
 
             await screen.findByRole('heading', {name: 'Bienvenido, wonder_user'});
             expect(institutionsMock).not.toHaveBeenCalled();
+        });
+
+        it('should explain that student and teacher roles can be combined', async () => {
+            renderApp('/register');
+
+            const registrationIntent = await screen.findByLabelText(
+                '¿Quieres utilizar Wonder como estudiante?'
+            );
+
+            const hint = 'El rol de profesor se solicita después del registro. Los roles de estudiante y profesor son compatibles.';
+
+            expect(registrationIntent).toHaveValue('STUDENT');
+            expect(screen.getByRole('option', {name: 'Sí'})).toHaveValue('STUDENT');
+            expect(screen.getByRole('option', {name: 'No, por ahora'})).toHaveValue('TEACHER_APPLICANT');
+            expect(screen.getByText(hint)).toBeInTheDocument();
+
+            fireEvent.change(registrationIntent, {
+                target: {value: 'TEACHER_APPLICANT'}
+            });
+
+            expect(screen.getByText(hint)).toBeInTheDocument();
         });
     });
 

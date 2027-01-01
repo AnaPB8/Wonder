@@ -177,9 +177,7 @@ export function RegisterPage() {
                                 <option value="TEACHER_APPLICANT">{messages.registrationTeacherApplicant}</option>
                             </select>
 
-                            {registrationIntent === 'TEACHER_APPLICANT' && (
-                                <p className={styles.hint}>{messages.registrationTeacherApplicantHint}</p>
-                            )}
+                            <p className={styles.hint}>{messages.registrationRoleHint}</p>
                         </div>
 
                         <div className={styles.field}>

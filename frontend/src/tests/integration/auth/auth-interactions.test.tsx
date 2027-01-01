@@ -57,7 +57,7 @@ const credentialFields = [
 ];
 
 const registrationFields = [
-    {label: 'Tipo de cuenta', value: 'STUDENT'},
+    {label: '¿Quieres utilizar Wonder como estudiante?', value: 'STUDENT'},
     ...credentialFields,
     {label: 'Correo electrónico', value: 'student@example.com'},
     {label: 'Institución', value: institution.id},
