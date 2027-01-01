@@ -30,7 +30,7 @@ async function getErrorCode(response: Response): Promise<string> {
 // Sends requests to the same-origin API
 async function request(
     path: string,
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PATCH',
     body?: object
 ): Promise<Response> {
 
@@ -64,14 +64,18 @@ async function request(
 // Retrieves JSON data from the API
 export async function getJson<T>(path: string): Promise<T> {
     const response = await request(path, 'GET');
-
     return response.json() as Promise<T>;
 }
 
 // Sends JSON data and retrieves a JSON response
 export async function postJson<T>(path: string, body: object): Promise<T> {
     const response = await request(path, 'POST', body);
+    return response.json() as Promise<T>;
+}
 
+// Updates data and retrieves a JSON response
+export async function patchJson<T>(path: string, body: object): Promise<T> {
+    const response = await request(path, 'PATCH', body);
     return response.json() as Promise<T>;
 }
 
