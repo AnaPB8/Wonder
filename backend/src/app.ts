@@ -1,16 +1,21 @@
 import express, {type Express, type ErrorRequestHandler} from 'express';
 
 import {createAuthRouter, type AuthRouterDependencies} from './modules/auth/routes/auth.routes.js';
+import {
+    createTeacherRoleRequestRouter,
+    type TeacherRoleRequestRouterDependencies
+} from './modules/roles/routes/teacher-role-request.routes.js';
 import {createOriginGuard} from './shared/middleware/origin.middleware.js';
+
+type AppDependencies = AuthRouterDependencies & TeacherRoleRequestRouterDependencies;
 
 // Creates the Express application with its required dependencies
 export function createApp(
-    dependencies: AuthRouterDependencies,
+    dependencies: AppDependencies,
     applicationUrl: string
 ): Express {
 
     const app = express();
-
     app.disable('x-powered-by');
 
     // Prevents API responses from being stored in HTTP caches
@@ -32,6 +37,7 @@ export function createApp(
     });
 
     app.use('/api/auth', createAuthRouter(dependencies));
+    app.use('/api/roles/teacher-requests', createTeacherRoleRequestRouter(dependencies));
 
     app.use(errorHandler);
 

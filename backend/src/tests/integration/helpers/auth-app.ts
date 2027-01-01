@@ -6,10 +6,11 @@ import {type EmailVerificationResendService} from '../../../modules/auth/service
 import {type LoginService} from '../../../modules/auth/services/login.service.js';
 import {type SessionService} from '../../../modules/auth/services/session.service.js';
 import {SessionCookie} from '../../../modules/auth/http/session-cookie.js';
+import {type TeacherRoleRequestService} from '../../../modules/roles/services/teacher-role-request.service.js';
 
 export const applicationUrl = 'https://wonder.example';
 
-// Creates independent mocked authentication dependencies for integration tests
+// Creates independent mocked application dependencies for integration tests
 export function createMockAuthDependencies() {
 
     return {
@@ -30,6 +31,12 @@ export function createMockAuthDependencies() {
             validateSession: vi.fn<SessionService['validateSession']>(),
             revokeSession: vi.fn<SessionService['revokeSession']>()
         },
-        sessionCookie: new SessionCookie(applicationUrl)
+        sessionCookie: new SessionCookie(applicationUrl),
+        teacherRoleRequestService: {
+            requestRole: vi.fn<TeacherRoleRequestService['requestRole']>(),
+            listOwnRequests: vi.fn<TeacherRoleRequestService['listOwnRequests']>(),
+            listPendingRequests: vi.fn<TeacherRoleRequestService['listPendingRequests']>(),
+            reviewRequest: vi.fn<TeacherRoleRequestService['reviewRequest']>()
+        }
     };
 }

@@ -16,6 +16,7 @@ import {hashPassword} from './modules/auth/services/password.service.js';
 import {SessionService} from './modules/auth/services/session.service.js';
 import {LoginService} from './modules/auth/services/login.service.js';
 import {SessionCookie} from './modules/auth/http/session-cookie.js';
+import {TeacherRoleRequestService} from './modules/roles/services/teacher-role-request.service.js';
 
 const PORT = 3000;
 
@@ -62,6 +63,7 @@ async function startServer(): Promise<void> {
     const sessionService = new SessionService(prisma);
     const loginService = new LoginService(prisma, sessionService, dummyPasswordHash);
     const sessionCookie = new SessionCookie(emailConfig.applicationUrl, true);
+    const teacherRoleRequestService = new TeacherRoleRequestService(prisma);
 
     const app = createApp({
         registrationService,
@@ -69,7 +71,8 @@ async function startServer(): Promise<void> {
         emailVerificationResendService,
         loginService,
         sessionService,
-        sessionCookie
+        sessionCookie,
+        teacherRoleRequestService
     }, emailConfig.applicationUrl);
 
     app.listen(PORT, '127.0.0.1', () => {
