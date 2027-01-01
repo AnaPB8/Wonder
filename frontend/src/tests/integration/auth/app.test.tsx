@@ -99,6 +99,8 @@ describe('Authentication flow', () => {
             expect(screen.getByRole('status')).toHaveTextContent(
                 'Cargando Wonder...'
             );
+            expect(screen.queryByRole('navigation', {name: 'Navegación principal'}))
+                .not.toBeInTheDocument();
         });
 
         it('should display the login page for unauthenticated users', async () => {
@@ -133,6 +135,8 @@ describe('Authentication flow', () => {
             expect(await screen.findByRole('alert')).toHaveTextContent(
                 'No se ha podido conectar con Wonder.'
             );
+            expect(screen.queryByRole('navigation', {name: 'Navegación principal'}))
+                .not.toBeInTheDocument();
         });
 
         it('should allow session restoration to be retried', async () => {
@@ -263,6 +267,75 @@ describe('Authentication flow', () => {
         });
     });
 
+    describe('Authenticated navigation', () => {
+
+        it('should display a closed profile menu on the dashboard', async () => {
+            getSessionMock.mockResolvedValueOnce(user);
+            renderApp('/dashboard');
+
+            const profileButton = await screen.findByRole('button', {name: 'Menú de perfil'});
+            expect(screen.getByRole('navigation', {name: 'Navegación principal'}))
+                .toBeInTheDocument();
+            expect(screen.getByRole('link', {name: 'Inicio'}))
+                .toHaveAttribute('aria-current', 'page');
+            expect(profileButton).toHaveAttribute('aria-expanded', 'false');
+            expect(screen.queryByRole('link', {name: 'Gestión de roles'})).not.toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Cerrar sesión'})).not.toBeInTheDocument();
+
+            fireEvent.click(profileButton);
+            expect(profileButton).toHaveAttribute('aria-expanded', 'true');
+            expect(screen.getByRole('link', {name: 'Gestión de roles'}))
+                .toHaveAttribute('href', '/roles/teacher-requests');
+            expect(screen.getByRole('button', {name: 'Cerrar sesión'})).toBeInTheDocument();
+        });
+
+        it.each([
+            {roles: [], labels: []},
+            {roles: ['STUDENT'], labels: ['Estudiante']},
+            {roles: ['TEACHER', 'STUDENT'], labels: ['Profesor', 'Estudiante']},
+            {roles: ['ADMIN'], labels: ['Administrador']}
+        ] as const)('should display the assigned roles $roles in the profile', async ({roles, labels}) => {
+            getSessionMock.mockResolvedValueOnce({...user, roles});
+            renderApp('/dashboard');
+            fireEvent.click(await screen.findByRole('button', {name: 'Menú de perfil'}));
+
+            for (const label of ['Profesor', 'Estudiante', 'Administrador'] as const) {
+                if ((labels as readonly string[]).includes(label)) {
+                    expect(screen.getByText(label, {exact: true})).toBeInTheDocument();
+                } else {
+                    expect(screen.queryByText(label, {exact: true})).not.toBeInTheDocument();
+                }
+            }
+            if (roles.length === 0) {
+                expect(screen.getByText('Todavía no tienes ningún rol asignado.')).toBeInTheDocument();
+            }
+            expect(screen.getByRole('link', {name: 'Gestión de roles'})).toBeInTheDocument();
+        });
+
+        it('should close the profile menu on Escape and restore focus', async () => {
+            getSessionMock.mockResolvedValueOnce(user);
+            renderApp('/dashboard');
+            const profileButton = await screen.findByRole('button', {name: 'Menú de perfil'});
+            fireEvent.click(profileButton);
+            fireEvent.keyDown(document, {key: 'Escape'});
+
+            expect(profileButton).toHaveAttribute('aria-expanded', 'false');
+            expect(profileButton).toHaveFocus();
+            expect(screen.queryByRole('link', {name: 'Gestión de roles'})).not.toBeInTheDocument();
+        });
+
+        it('should close the profile menu when clicking outside', async () => {
+            getSessionMock.mockResolvedValueOnce(user);
+            renderApp('/dashboard');
+            const profileButton = await screen.findByRole('button', {name: 'Menú de perfil'});
+            fireEvent.click(profileButton);
+            fireEvent.pointerDown(document.body);
+
+            expect(profileButton).toHaveAttribute('aria-expanded', 'false');
+            expect(screen.queryByRole('link', {name: 'Gestión de roles'})).not.toBeInTheDocument();
+        });
+    });
+
     describe('Logout', () => {
 
         it('should terminate the session and return to the login page', async () => {
@@ -270,6 +343,7 @@ describe('Authentication flow', () => {
 
             renderApp('/dashboard');
 
+            fireEvent.click(await screen.findByRole('button', {name: 'Menú de perfil'}));
             const logoutButton = await screen.findByRole('button', {
                 name: 'Cerrar sesión'
             });
@@ -281,6 +355,8 @@ describe('Authentication flow', () => {
             })).toBeInTheDocument();
 
             expect(logoutMock).toHaveBeenCalledTimes(1);
+            expect(screen.queryByRole('navigation', {name: 'Navegación principal'}))
+                .not.toBeInTheDocument();
         });
 
         it('should preserve the authentication state when logout fails', async () => {
@@ -292,6 +368,7 @@ describe('Authentication flow', () => {
 
             renderApp('/dashboard');
 
+            fireEvent.click(await screen.findByRole('button', {name: 'Menú de perfil'}));
             fireEvent.click(await screen.findByRole('button', {
                 name: 'Cerrar sesión'
             }));

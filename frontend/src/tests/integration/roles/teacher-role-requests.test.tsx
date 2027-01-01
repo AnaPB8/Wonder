@@ -124,15 +124,38 @@ afterEach(() => {
 });
 
 // Renders the real application with mocked API services
-function renderApp() {
+function renderApp(initialPath = path) {
     return render(
-        <MemoryRouter initialEntries={[path]}>
+        <MemoryRouter initialEntries={[initialPath]}>
             <App/>
         </MemoryRouter>
     );
 }
 
 describe('Teacher role request management', () => {
+
+    describe('Authenticated navigation', () => {
+
+        it('should navigate between the dashboard and role management from the Navbar', async () => {
+            renderApp('/dashboard');
+
+            fireEvent.click(await screen.findByRole('button', {name: 'Menú de perfil'}));
+            fireEvent.click(screen.getByRole('link', {name: 'Gestión de roles'}));
+
+            await screen.findByRole('heading', {name: 'Gestión de roles'});
+            expect(screen.getByRole('navigation', {name: 'Navegación principal'}))
+                .toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Menú de perfil'}))
+                .toHaveAttribute('aria-expanded', 'false');
+            await screen.findByRole('button', {name: 'Solicitar rol de profesor'});
+            expect(historyMock).toHaveBeenCalledTimes(1);
+
+            fireEvent.click(screen.getByRole('link', {name: 'Inicio'}));
+            await screen.findByRole('heading', {name: 'Bienvenido, wonder_user'});
+            expect(screen.getByRole('navigation', {name: 'Navegación principal'}))
+                .toBeInTheDocument();
+        });
+    });
 
     describe('Authentication and role visibility', () => {
 

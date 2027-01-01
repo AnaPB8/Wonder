@@ -405,7 +405,10 @@ describe('Public authentication flow', () => {
 
             await screen.findByRole('heading', {name: 'Welcome, wonder_user'});
 
+            expect(screen.getByRole('navigation', {name: 'Main navigation'})).toBeInTheDocument();
+            fireEvent.click(screen.getByRole('button', {name: 'Profile menu'}));
             expect(screen.getByRole('button', {name: 'Sign out'})).toBeInTheDocument();
+            expect(screen.getByRole('link', {name: 'Role management'})).toBeInTheDocument();
             expect(document.documentElement.lang).toBe('en');
         });
 

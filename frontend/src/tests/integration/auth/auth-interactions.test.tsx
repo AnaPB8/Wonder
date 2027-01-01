@@ -191,6 +191,7 @@ describe('Authentication interactions', () => {
 
             renderApp('/dashboard');
 
+            fireEvent.click(await screen.findByRole('button', {name: 'Menú de perfil'}));
             fireEvent.click(await screen.findByRole('button', {
                 name: 'Cerrar sesión'
             }));
@@ -384,6 +385,16 @@ describe('Authentication interactions', () => {
             expect(screen.getByRole('img', {
                 name: 'Wonder'
             })).toBeInTheDocument();
+
+            const navigation = screen.queryByRole('navigation', {name: 'Navegación principal'});
+            const profileButton = screen.queryByRole('button', {name: 'Menú de perfil'});
+            if (authenticated) {
+                expect(navigation).toBeInTheDocument();
+                expect(profileButton).toBeInTheDocument();
+            } else {
+                expect(navigation).not.toBeInTheDocument();
+                expect(profileButton).not.toBeInTheDocument();
+            }
         });
 
         it('should display an accessible brand logo when session initialization fails', async () => {

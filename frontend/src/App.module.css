@@ -41,14 +41,6 @@
     padding: var(--space-sm);
 }
 
-:global([data-theme="dark"]) .statusLogo {
-    background: radial-gradient(
-        ellipse at center,
-        var(--color-primary-hover),
-        transparent 75%
-    );
-}
-
 @media (min-width: 56rem) {
     .header {
         justify-content: flex-end;

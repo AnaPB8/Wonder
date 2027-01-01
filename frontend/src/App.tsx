@@ -7,7 +7,7 @@ import {LoginPage} from './modules/auth/pages/LoginPage';
 import {RegisterPage} from './modules/auth/pages/RegisterPage';
 import {VerifyEmailPage} from './modules/auth/pages/VerifyEmailPage';
 import {ResendVerificationPage} from './modules/auth/pages/ResendVerificationPage';
-import {DashboardPage} from './modules/auth/pages/DashboardPage';
+import {DashboardPage} from './modules/dashboard/pages/DashboardPage';
 import {TeacherRoleRequestsPage} from './modules/roles/pages/TeacherRoleRequestsPage';
 import {LanguageProvider} from './shared/i18n/LanguageProvider';
 import {LanguageSelector} from './shared/i18n/LanguageSelector';
@@ -15,9 +15,30 @@ import {useLanguage} from './shared/i18n/language-context';
 import {ThemeProvider} from './shared/theme/ThemeProvider';
 import {ThemeSelector} from './shared/theme/ThemeSelector';
 import {BrandLogo} from './shared/components/BrandLogo';
+import {AuthenticatedLayout} from './shared/layouts/AuthenticatedLayout';
 
 import styles from './App.module.css';
 import formStyles from './modules/auth/components/AuthForm.module.css';
+
+// Displays preferences without authenticated navigation
+function PreferencesHeader() {
+    return (
+        <header className={styles.header}>
+            <LanguageSelector/>
+            <ThemeSelector/>
+        </header>
+    );
+}
+
+// Provides the common layout for public routes
+function PublicLayout() {
+    return (
+        <>
+            <PreferencesHeader/>
+            <Outlet/>
+        </>
+    );
+}
 
 // Prevents unauthenticated users from accessing protected routes
 function RequireAuthentication() {
@@ -25,7 +46,7 @@ function RequireAuthentication() {
     const {state} = useAuth();
 
     return state.status === 'authenticated'
-        ? <Outlet/>
+        ? <AuthenticatedLayout/>
         : <Navigate to="/login" replace/>;
 }
 
@@ -46,24 +67,32 @@ function AppRoutes() {
     }, [accountLocale, userId, setLocale]);
 
     if (state.status === 'loading') {
-        return <p className={styles.status} role="status">{messages.loading}</p>;
+        return (
+            <>
+                <PreferencesHeader/>
+                <p className={styles.status} role="status">{messages.loading}</p>
+            </>
+        );
     }
 
     if (state.status === 'error') {
         return (
-            <main className={`${styles.status} ${styles.statusPanel}`}>
-                <h1 className={styles.statusLogo}>
-                    <BrandLogo/>
-                </h1>
+            <>
+                <PreferencesHeader/>
+                <main className={`${styles.status} ${styles.statusPanel}`}>
+                    <h1 className={styles.statusLogo}>
+                        <BrandLogo/>
+                    </h1>
 
-                <p className={formStyles.error} role="alert">
-                    {messages.connectionError}
-                </p>
+                    <p className={formStyles.error} role="alert">
+                        {messages.connectionError}
+                    </p>
 
-                <button className={formStyles.submit} type="button" onClick={retrySession}>
-                    {messages.retry}
-                </button>
-            </main>
+                    <button className={formStyles.submit} type="button" onClick={retrySession}>
+                        {messages.retry}
+                    </button>
+                </main>
+            </>
         );
     }
 
@@ -73,18 +102,20 @@ function AppRoutes() {
         <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace/>}/>
 
-            <Route
-                path="/login"
-                element={authenticated ? <Navigate to="/dashboard" replace/> : <LoginPage/>}
-            />
+            <Route element={<PublicLayout/>}>
+                <Route
+                    path="/login"
+                    element={authenticated ? <Navigate to="/dashboard" replace/> : <LoginPage/>}
+                />
 
-            <Route
-                path="/register"
-                element={authenticated ? <Navigate to="/dashboard" replace/> : <RegisterPage/>}
-            />
+                <Route
+                    path="/register"
+                    element={authenticated ? <Navigate to="/dashboard" replace/> : <RegisterPage/>}
+                />
 
-            <Route path="/verify-email" element={<VerifyEmailPage/>}/>
-            <Route path="/resend-verification" element={<ResendVerificationPage/>}/>
+                <Route path="/verify-email" element={<VerifyEmailPage/>}/>
+                <Route path="/resend-verification" element={<ResendVerificationPage/>}/>
+            </Route>
 
             <Route element={<RequireAuthentication/>}>
                 <Route path="/dashboard" element={<DashboardPage/>}/>
@@ -103,11 +134,6 @@ function App() {
             <LanguageProvider>
                 <AuthProvider>
                     <div className={styles.app}>
-                        <header className={styles.header}>
-                            <LanguageSelector/>
-                            <ThemeSelector/>
-                        </header>
-
                         <AppRoutes/>
                     </div>
                 </AuthProvider>
