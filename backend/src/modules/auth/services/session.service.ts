@@ -1,3 +1,6 @@
+import {randomInt} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
+
 import {Prisma, type PrismaClient, type Role} from '../../../generated/prisma/client.js';
 
 import {InvalidOpaqueTokenError} from '../../../shared/security/opaque-token.js';
@@ -8,6 +11,9 @@ import {
 } from './session-token.service.js';
 
 const MAX_TRANSACTION_ATTEMPTS = 3;
+const SESSION_ACTIVITY_UPDATE_INTERVAL_MS = 30_000;
+const TRANSACTION_RETRY_BASE_DELAY_MS = 50;
+const TRANSACTION_RETRY_JITTER_MS = 50;
 
 const SESSION_USER_SELECT = {
     id: true,
@@ -103,7 +109,7 @@ export class SessionService {
         });
     }
 
-    // Validates the session and updates its last activity timestamp
+    // Validates the session and periodically updates its last activity timestamp
     async validateSession(token: string): Promise<SessionPrincipal | null> {
 
         const tokenHash = getTokenHash(token);
@@ -142,7 +148,10 @@ export class SessionService {
                 return null;
             }
 
-            if (now.getTime() > session.lastActivityAt.getTime()) {
+            // Reduces write contention when multiple requests share the same session
+            if (now.getTime() - session.lastActivityAt.getTime()
+                >= SESSION_ACTIVITY_UPDATE_INTERVAL_MS) {
+
                 await tx.authSession.update({
                     where: {id: session.id},
                     data: {lastActivityAt: now},
@@ -182,6 +191,14 @@ export class SessionService {
             if (error instanceof Prisma.PrismaClientKnownRequestError
                 && error.code === 'P2034'
                 && attempt < MAX_TRANSACTION_ATTEMPTS) {
+
+                // Reduces repeated contention between concurrent transaction retries
+                const retryDelay = TRANSACTION_RETRY_BASE_DELAY_MS
+                    * 2 ** (attempt - 1)
+                    + randomInt(TRANSACTION_RETRY_JITTER_MS);
+
+                await delay(retryDelay);
+
                 return this.runTransaction(operation, attempt + 1);
             }
 
@@ -192,6 +209,7 @@ export class SessionService {
 
 // Builds the authenticated user representation for an eligible account
 function getSessionPrincipal(user: SessionUser): SessionPrincipal | null {
+
     if (user.status !== 'ACTIVE' || user.emailVerifiedAt === null) {
         return null;
     }

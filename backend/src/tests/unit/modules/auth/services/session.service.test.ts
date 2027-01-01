@@ -52,7 +52,7 @@ describe('Session service', () => {
     const expectedPrincipal = {
         userId,
         username: activeUser.username,
-        institutionId,
+        institutionId: activeUser.institutionId,
         locale: activeUser.locale,
         roles: ['STUDENT']
     };
@@ -243,6 +243,7 @@ describe('Session service', () => {
 
             await expect(service.validateSession(token))
                 .resolves.toEqual(expectedPrincipal);
+
             expect(tx.authSession.findUnique).toHaveBeenCalledTimes(2);
         });
 
@@ -254,6 +255,81 @@ describe('Session service', () => {
 
             await expect(service.validateSession(token))
                 .resolves.toEqual({...expectedPrincipal, roles: []});
+        });
+
+        it.each([1, 15_000, 29_999])('should avoid updating recent activity after %i milliseconds', async elapsedTime => {
+            tx.authSession.findUnique.mockResolvedValueOnce({
+                ...validSession,
+                lastActivityAt: new Date(now.getTime() - elapsedTime)
+            });
+
+            await expect(service.validateSession(token))
+                .resolves.toEqual(expectedPrincipal);
+
+            expect(tx.authSession.findUnique).toHaveBeenCalledTimes(1);
+            expect(tx.authSession.update).not.toHaveBeenCalled();
+        });
+
+        it.each([30_000, 30_001])('should update last activity after %i milliseconds', async elapsedTime => {
+            tx.authSession.findUnique.mockResolvedValueOnce({
+                ...validSession,
+                lastActivityAt: new Date(now.getTime() - elapsedTime)
+            });
+
+            await expect(service.validateSession(token))
+                .resolves.toEqual(expectedPrincipal);
+
+            expect(tx.authSession.update).toHaveBeenCalledTimes(1);
+
+            expect(tx.authSession.update).toHaveBeenCalledWith({
+                where: {id: sessionId},
+                data: {lastActivityAt: now},
+                select: {id: true}
+            });
+        });
+
+        it('should retrieve current roles even when the last activity timestamp is not updated', async () => {
+            tx.authSession.findUnique
+                .mockResolvedValueOnce({
+                    ...validSession,
+                    lastActivityAt: now,
+                    user: {
+                        ...activeUser,
+                        roles: [{role: 'STUDENT'}, {role: 'TEACHER'}]
+                    }
+                })
+                .mockResolvedValueOnce({
+                    ...validSession,
+                    lastActivityAt: now,
+                    user: {
+                        ...activeUser,
+                        roles: [{role: 'STUDENT'}]
+                    }
+                });
+
+            await expect(service.validateSession(token))
+                .resolves.toEqual({
+                    ...expectedPrincipal,
+                    roles: ['STUDENT', 'TEACHER']
+                });
+
+            await expect(service.validateSession(token))
+                .resolves.toEqual(expectedPrincipal);
+
+            expect(tx.authSession.findUnique).toHaveBeenCalledTimes(2);
+            expect(tx.authSession.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject a suspended account even when the session activity is recent', async () => {
+            tx.authSession.findUnique.mockResolvedValueOnce({
+                ...validSession,
+                lastActivityAt: now,
+                user: {...activeUser, status: 'SUSPENDED'}
+            });
+
+            await expect(service.validateSession(token)).resolves.toBeNull();
+
+            expect(tx.authSession.update).not.toHaveBeenCalled();
         });
 
         const invalidSessions = [
@@ -389,10 +465,75 @@ describe('Session service', () => {
             expect(tx.authSession.update).toHaveBeenCalledTimes(1);
         });
 
+        it('should avoid a redundant activity update after another transaction has updated the session', async () => {
+            tx.authSession.findUnique
+                .mockResolvedValueOnce(validSession)
+                .mockResolvedValueOnce({
+                    ...validSession,
+                    lastActivityAt: now
+                });
+
+            tx.authSession.update.mockRejectedValueOnce(conflict);
+
+            await expect(service.validateSession(token))
+                .resolves.toEqual(expectedPrincipal);
+
+            expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+            expect(tx.authSession.findUnique).toHaveBeenCalledTimes(2);
+            expect(tx.authSession.update).toHaveBeenCalledTimes(1);
+        });
+
+        it('should recheck current roles after a concurrent database conflict', async () => {
+            tx.authSession.findUnique
+                .mockResolvedValueOnce(validSession)
+                .mockResolvedValueOnce({
+                    ...validSession,
+                    lastActivityAt: now,
+                    user: {
+                        ...activeUser,
+                        roles: [{role: 'STUDENT'}, {role: 'TEACHER'}]
+                    }
+                });
+
+            tx.authSession.update.mockRejectedValueOnce(conflict);
+
+            await expect(service.validateSession(token))
+                .resolves.toEqual({
+                    ...expectedPrincipal,
+                    roles: ['STUDENT', 'TEACHER']
+                });
+
+            expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+            expect(tx.authSession.findUnique).toHaveBeenCalledTimes(2);
+            expect(tx.authSession.update).toHaveBeenCalledTimes(1);
+        });
+
+        it('should reject a session revoked before the transaction is retried', async () => {
+            tx.authSession.findUnique
+                .mockResolvedValueOnce(validSession)
+                .mockResolvedValueOnce(null);
+
+            tx.authSession.update.mockRejectedValueOnce(conflict);
+
+            await expect(service.validateSession(token)).resolves.toBeNull();
+
+            expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+            expect(tx.authSession.findUnique).toHaveBeenCalledTimes(2);
+            expect(tx.authSession.update).toHaveBeenCalledTimes(1);
+        });
+
         it('should reject a transaction after three unsuccessful attempts', async () => {
             prisma.$transaction.mockRejectedValue(conflict);
 
             await expect(service.createSession(userId, passwordHash)).rejects.toBe(conflict);
+
+            expect(prisma.$transaction).toHaveBeenCalledTimes(3);
+        });
+
+        it('should reject session validation after three unsuccessful attempts', async () => {
+            prisma.$transaction.mockRejectedValue(conflict);
+
+            await expect(service.validateSession(token)).rejects.toBe(conflict);
 
             expect(prisma.$transaction).toHaveBeenCalledTimes(3);
         });
