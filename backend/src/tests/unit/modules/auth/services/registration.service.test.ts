@@ -17,7 +17,7 @@ describe('RegistrationService', () => {
     const institutionId = '550e8400-e29b-41d4-a716-446655440000';
 
     const validInput: RegisterInput = {
-        username: 'student_01',
+        username: 'Student_01',
         email: 'student@example.com',
         password: 'a-valid-password-123',
         institutionId,

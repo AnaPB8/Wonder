@@ -1,12 +1,15 @@
 import { z } from 'zod';
 
 // 3 to 30 chars, only ASCII letters, numbers and _
-// no internal spaces and converted to lowercase
+// no internal spaces and original casing preserved
 const usernameSchema = z.string()
     .trim()
     .min(3)
     .max(30)
-    .regex(/^[a-zA-Z0-9_]+$/)
+    .regex(/^[a-zA-Z0-9_]+$/);
+
+// Normalizes usernames used for authentication and rate limiting
+const normalizedUsernameSchema = usernameSchema
     .transform(username => username.toLowerCase());
 
 // Same normalization as in blind-index.ts
@@ -64,7 +67,7 @@ export const registerSchema = z.discriminatedUnion('registrationIntent', [
 
 // Registration password length policy does not apply to login
 export const loginSchema = z.strictObject({
-    username: usernameSchema,
+    username: normalizedUsernameSchema,
     password: z.string()
         .min(1)
         .max(1024)

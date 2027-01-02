@@ -106,14 +106,16 @@ describe('registerSchema', () => {
             }).success).toBe(false);
         });
 
-        // Case-insensitive usernames without surrounding whitespace
-        it.each(['Student_01', '  student_01  ', '  STUDENT_01  '])(
-            'should normalize username: %s', username => {
-                expect(registerSchema.parse({
-                    ...validRegisterInput, username
-                }).username).toBe('student_01');
-            }
-        );
+        // Preserves username casing while removing surrounding whitespace
+        it.each([
+            ['Student_01', 'Student_01'],
+            ['  student_01  ', 'student_01'],
+            ['  STUDENT_01  ', 'STUDENT_01']
+        ])('should preserve username casing: %s', (username, expected) => {
+            expect(registerSchema.parse({
+                ...validRegisterInput, username
+            }).username).toBe(expected);
+        });
 
     });
 

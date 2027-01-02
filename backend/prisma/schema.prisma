@@ -144,7 +144,7 @@ model TeacherRoleRequest {
 
 model User {
   id                          String     @id @default(uuid()) @db.Uuid
-  username                    String     @unique
+  username                    String     @unique @db.Citext
   status                      UserStatus @default(PENDING_VERIFICATION)
   emailVerifiedAt             DateTime?
   coins                       Int        @default(0)

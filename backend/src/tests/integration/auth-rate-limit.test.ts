@@ -33,7 +33,7 @@ describe('Authentication rate limiting', () => {
 
     const registeredUser = {
         id: '22222222-2222-4222-8222-222222222222',
-        username: 'wonder_user',
+        username: registrationInput.username,
         institutionId: registrationInput.institutionId,
         status: 'PENDING_VERIFICATION' as const,
         locale: 'es' as const

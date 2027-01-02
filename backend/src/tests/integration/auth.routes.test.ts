@@ -110,7 +110,7 @@ describe('Registration API', () => {
 
     const registeredUser = {
         id: '22222222-2222-4222-8222-222222222222',
-        username: 'wonder_user',
+        username: registrationInput.username,
         institutionId: registrationInput.institutionId,
         status: 'PENDING_VERIFICATION' as const,
         locale: 'es' as const
@@ -145,7 +145,7 @@ describe('Registration API', () => {
             expect(response.body).toEqual({code: 'REGISTRATION_REQUEST_ACCEPTED'});
             expect(register).toHaveBeenCalledTimes(1);
             expect(register).toHaveBeenCalledWith({
-                username: 'wonder_user',
+                username: 'Wonder_User',
                 email: 'student@example.com',
                 password: input.password,
                 institutionId: input.institutionId,
@@ -154,14 +154,14 @@ describe('Registration API', () => {
             });
         });
 
-        it('should pass validated and normalized data to the registration service', async () => {
+        it('should pass validated data with the original username casing to the registration service', async () => {
             const response = await post(endpoint).send(registrationInput);
 
             expect(response.status).toBe(202);
             expect(register).toHaveBeenCalledTimes(1);
             expect(register).toHaveBeenCalledWith({
                 ...registrationInput,
-                username: 'wonder_user',
+                username: 'Wonder_User',
                 email: 'student@example.com',
                 academicIdentifier: 'UO123456',
                 locale: 'es'
